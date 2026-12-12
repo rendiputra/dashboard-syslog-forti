@@ -181,7 +181,8 @@ func TestParseNoRawAndLazyExtra(t *testing.T) {
 	payload := []byte(`<189>date=2026-12-12 time=00:00:00 eventtime=1797033600 tz="+0700" devid="FGTEST01" devname="FGT-01" vd="root" logid="0000000013" type="traffic" subtype="forward" action="accept" srcip=10.10.20.45 dstip=8.8.8.8 sentbyte=1 rcvdbyte=2`)
 	require.NoError(t, ParseWithOptions(payload, testSrc, testIngest, rec, ParseOptions{StoreRaw: false}))
 	assert.Empty(t, rec.RawLog)
-	assert.Nil(t, rec.Extra, "traffic tanpa unknown key tidak boleh mengalokasikan Extra")
+	// Extra boleh nil (record baru) atau map kosong hasil reuse pool; yang terlarang adalah entri tak dikenal.
+	assert.Empty(t, rec.Extra, "traffic tanpa unknown key tidak boleh memiliki entri Extra")
 	// PutRecord -> parse event dengan unknown key memakai Record yang sama: Extra dibuat lazy dan benar.
 	PutRecord(rec)
 	rec2 := GetRecord()
