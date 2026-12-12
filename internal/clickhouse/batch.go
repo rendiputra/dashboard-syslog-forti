@@ -6,8 +6,6 @@ import (
 	"log/slog"
 	"sync"
 	"time"
-
-	"github.com/prometheus/client_golang/prometheus"
 )
 
 // Nama tabel tujuan (persis DDL Fase 1). Urutan kolom INSERT ada di rows.go.
@@ -29,12 +27,12 @@ type Row interface {
 	Append(batch Batch) error
 }
 
-// MetricsSink adalah subset metrik yang dibutuhkan batcher.
+// MetricsSink adalah subset metrik yang dibutuhkan batcher
+// (berbasis aksi agar tidak bentrok dengan field Counter di metrics.Metrics).
 type MetricsSink interface {
-	RowsInserted(table string) prometheus.Counter
-	FlushErrors(table string) prometheus.Counter
-	FlushDuration(table string) prometheus.Observer
-	BatchQueueFull(table string) prometheus.Counter
+	IncRowsInserted(table string, n int)
+	IncFlushError(table string)
+	IncBatchQueueFull(table string)
 	ObserveFlushDuration(table string, d time.Duration)
 }
 
@@ -141,7 +139,7 @@ func (b *Batcher) Submit(table string, row Row) bool {
 		return true
 	default:
 		if b.metrics != nil {
-			b.metrics.BatchQueueFull(table).Inc()
+			b.metrics.IncBatchQueueFull(table)
 		}
 		return false
 	}
@@ -223,7 +221,7 @@ func (b *Batcher) flush(table string, rows []Row) {
 		err := b.sendBatch(table, insertSQL, rows)
 		if err == nil {
 			if b.metrics != nil {
-				b.metrics.RowsInserted(table).Add(float64(len(rows)))
+				b.metrics.IncRowsInserted(table, len(rows))
 				b.metrics.ObserveFlushDuration(table, time.Since(start))
 			}
 			return
@@ -233,7 +231,7 @@ func (b *Batcher) flush(table string, rows []Row) {
 	slog.Error("flush batch gagal permanen, baris dibuang",
 		"table", table, "rows", len(rows), "error", lastErr)
 	if b.metrics != nil {
-		b.metrics.FlushErrors(table).Inc()
+		b.metrics.IncFlushError(table)
 	}
 }
 

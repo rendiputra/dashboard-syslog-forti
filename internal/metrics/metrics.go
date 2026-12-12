@@ -93,6 +93,26 @@ func New() *Metrics {
 	return m
 }
 
+// IncRowsInserted menambahkan jumlah baris ter-insert untuk satu tabel.
+func (m *Metrics) IncRowsInserted(table string, n int) {
+	m.RowsInserted.WithLabelValues(table).Add(float64(n))
+}
+
+// IncFlushError mencatat satu kegagalan flush permanen untuk satu tabel.
+func (m *Metrics) IncFlushError(table string) {
+	m.FlushErrors.WithLabelValues(table).Inc()
+}
+
+// IncBatchQueueFull mencatat satu submit yang ditolak antrean penuh.
+func (m *Metrics) IncBatchQueueFull(table string) {
+	m.BatchQueueFull.WithLabelValues(table).Inc()
+}
+
+// ObserveFlushDuration mencatat durasi satu flush batch untuk satu tabel.
+func (m *Metrics) ObserveFlushDuration(table string, d time.Duration) {
+	m.FlushDuration.WithLabelValues(table).Observe(d.Seconds())
+}
+
 // ObserveClockSkew mencatat drift dalam milidetik (ts - ingest_ts).
 func (m *Metrics) ObserveClockSkew(skewMs int64) {
 	absMs := skewMs
