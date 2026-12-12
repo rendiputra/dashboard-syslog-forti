@@ -384,6 +384,15 @@ func auditListArgs(f chstate.Filter) []any {
 	if f.User != "" {
 		args = append(args, f.User)
 	}
+	if f.UIChannel != "" {
+		args = append(args, f.UIChannel)
+	}
+	if f.AdminIP != "" {
+		args = append(args, f.AdminIP)
+	}
+	if f.CfgPath != "" {
+		args = append(args, f.CfgPath)
+	}
 	return args
 }
 
