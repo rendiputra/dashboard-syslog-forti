@@ -1,0 +1,15 @@
+# Override development lokal (macOS / Docker Desktop).
+# JANGAN dipakai di produksi Linux: network_mode host tetap berlaku di base file.
+services:
+  fgt-ingestor:
+    # Reset network_mode:host dari base file agar service bisa bergabung ke fgt_net.
+    # (network_mode: bridge digabung networks: [...] tidak valid di Compose.)
+    network_mode: !reset null
+    networks:
+      - fgt_net
+    ports:
+      - "5142:5142/udp"
+      - "127.0.0.1:9100:9100"
+      - "127.0.0.1:6060:6060"
+    environment:
+      CH_DSN: "clickhouse://fgt_ingestor:${CH_INGESTOR_PASSWORD}@clickhouse:9000/fortigate_syslog?compress=lz4"

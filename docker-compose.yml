@@ -1,0 +1,158 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8.62.8 # LTS Debian/Ubuntu (bukan -alpine/-distroless); tag terverifikasi di Docker Hub
+    container_name: fgt_clickhouse
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 8g
+    cpus: 4.0
+    environment:
+      CLICKHOUSE_DB: fortigate_syslog
+      CLICKHOUSE_USER: fgt_admin
+      CLICKHOUSE_PASSWORD: ${CH_ADMIN_PASSWORD}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+      # users.d di-mount :ro; tanpa ini entrypoint gagal menulis default-user.xml.
+      # User admin (fgt_admin) didefinisikan sendiri di roles.xml (access_management=1).
+      CLICKHOUSE_SKIP_USER_SETUP: "1"
+    ports:
+      - "127.0.0.1:8123:8123"
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - ch_data:/var/lib/clickhouse
+      - ch_logs:/var/log/clickhouse-server
+      - ./deploy/clickhouse/config.d:/etc/clickhouse-server/config.d:ro
+      - ./deploy/clickhouse/users.d:/etc/clickhouse-server/users.d:ro
+      - ./deploy/clickhouse/initdb:/docker-entrypoint-initdb.d:ro
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    healthcheck:
+      # Endpoint /ping tidak butuh kredensial — aman saat CLICKHOUSE_PASSWORD aktif.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8123/ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - fgt_net
+
+  postgres:
+    image: postgres:16.6-bookworm # Pin exact patch tag
+    container_name: fgt_postgres
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 1g
+    cpus: 1.0
+    environment:
+      POSTGRES_DB: fgt_dashboard
+      POSTGRES_USER: fgt_app
+      POSTGRES_PASSWORD: ${PG_PASSWORD}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./deploy/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fgt_app -d fgt_dashboard"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - fgt_net
+
+  fgt-ingestor:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.ingestor # Multi-stage Debian -> distroless/static-debian12:nonroot
+    container_name: fgt_ingestor
+    restart: unless-stopped
+    logging: *default-logging
+    network_mode: host # Wajib di Linux produksi agar UDP 5142 bebas overhead docker-proxy
+    user: "65532:65532"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 2g
+    cpus: 2.0
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    environment:
+      GOMEMLIMIT: "1650MiB" # ~82% dari mem_limit
+      SYSLOG_UDP_ADDR: "0.0.0.0:5142"
+      ALLOWED_SOURCE_IPS: ${ALLOWED_SOURCE_IPS:-10.10.0.1,10.10.0.2,10.10.0.3,10.10.0.4}
+      UDP_READ_BUFFER_MB: "32"
+      UDP_READBATCH_SIZE: "128" # Single socket recvmmsg batch size
+      PARSER_WORKERS: "8"
+      BATCH_MAX_ROWS: "15000"
+      BATCH_FLUSH_INTERVAL: "1s"
+      DEVICE_CACHE_TTL: "10m"
+      CH_DSN: "clickhouse://fgt_ingestor:${CH_INGESTOR_PASSWORD}@127.0.0.1:9000/fortigate_syslog?compress=lz4"
+      METRICS_ADDR: "127.0.0.1:9100"
+      PPROF_ADDR: "127.0.0.1:6060"
+
+  fgt-api:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.api # Multi-stage Debian -> distroless/static-debian12:nonroot
+    container_name: fgt_api
+    restart: unless-stopped
+    logging: *default-logging
+    user: "65532:65532"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: 2.0
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      API_LISTEN_ADDR: ":8080"
+      GOMEMLIMIT: "820MiB"
+      CH_DSN: "clickhouse://fgt_reader:${CH_READER_PASSWORD}@clickhouse:9000/fortigate_syslog?compress=lz4"
+      PG_DSN: "postgres://fgt_app:${PG_PASSWORD}@postgres:5432/fgt_dashboard?sslmode=disable"
+      JWT_SECRET: ${JWT_SECRET:-}
+      GEOIP_DB_PATH: "/data/geoip/GeoLite2-City.mmdb"
+    volumes:
+      - geoip_data:/data/geoip:ro
+    networks:
+      - fgt_net
+
+  fgt-web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile # Nginx Debian ter-pin (bukan Alpine)
+    container_name: fgt_web
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 512m
+    cpus: 1.0
+    depends_on:
+      - fgt-api
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      - fgt_net
+
+volumes:
+  ch_data:
+  ch_logs:
+  pg_data:
+  geoip_data:
+
+networks:
+  fgt_net:
+    driver: bridge

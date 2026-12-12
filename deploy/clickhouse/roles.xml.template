@@ -1,0 +1,37 @@
+<clickhouse>
+    <profiles>
+        <api_reader>
+            <readonly>1</readonly>
+            <max_execution_time>30</max_execution_time>
+            <max_memory_usage>2147483648</max_memory_usage>
+            <max_rows_to_read>50000000</max_rows_to_read>
+            <max_bytes_to_read>10737418240</max_bytes_to_read>
+            <max_concurrent_queries_for_user>10</max_concurrent_queries_for_user>
+            <max_threads>4</max_threads>
+        </api_reader>
+    </profiles>
+
+    <users>
+        <!-- Admin bootstrap: menjalankan initdb DDL. Didefinisikan di sini karena
+             CLICKHOUSE_SKIP_USER_SETUP=1 (users.d di-mount read-only). -->
+        <fgt_admin>
+            <password_sha256_hex>REPLACE_WITH_ADMIN_SHA256</password_sha256_hex>
+            <networks><ip>::/0</ip></networks>
+            <allow_databases><database>fortigate_syslog</database></allow_databases>
+            <access_management>1</access_management>
+        </fgt_admin>
+
+        <fgt_ingestor>
+            <password_sha256_hex>REPLACE_WITH_INGESTOR_SHA256</password_sha256_hex>
+            <networks><ip>::/0</ip></networks>
+            <allow_databases><database>fortigate_syslog</database></allow_databases>
+        </fgt_ingestor>
+
+        <fgt_reader>
+            <password_sha256_hex>REPLACE_WITH_READER_SHA256</password_sha256_hex>
+            <profile>api_reader</profile>
+            <networks><ip>::/0</ip></networks>
+            <allow_databases><database>fortigate_syslog</database></allow_databases>
+        </fgt_reader>
+    </users>
+</clickhouse>
