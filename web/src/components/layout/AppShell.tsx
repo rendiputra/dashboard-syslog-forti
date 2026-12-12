@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Suspense, lazy, useState, type ReactNode } from "react";
 import { Link, NavLink, useNavigate } from "react-router";
 import {
   Activity,
@@ -26,14 +26,25 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+// Dropdown pengguna dimuat lazy agar Radix tidak berada di jalur awal.
+const DropdownMenu = lazy(() =>
+  import("@/components/ui/dropdown-menu").then((m) => ({ default: m.DropdownMenu })),
+);
+const DropdownMenuTrigger = lazy(() =>
+  import("@/components/ui/dropdown-menu").then((m) => ({ default: m.DropdownMenuTrigger })),
+);
+const DropdownMenuContent = lazy(() =>
+  import("@/components/ui/dropdown-menu").then((m) => ({ default: m.DropdownMenuContent })),
+);
+const DropdownMenuItem = lazy(() =>
+  import("@/components/ui/dropdown-menu").then((m) => ({ default: m.DropdownMenuItem })),
+);
+const DropdownMenuLabel = lazy(() =>
+  import("@/components/ui/dropdown-menu").then((m) => ({ default: m.DropdownMenuLabel })),
+);
+const DropdownMenuSeparator = lazy(() =>
+  import("@/components/ui/dropdown-menu").then((m) => ({ default: m.DropdownMenuSeparator })),
+);
 import { GlobalFilterBar } from "./GlobalFilterBar";
 
 interface NavItem {
@@ -196,29 +207,40 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
             </Button>
 
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button type="button" variant="outline" aria-label={`Menu pengguna ${user.username}`}>
+            <Suspense
+              fallback={
+                <Button type="button" variant="outline" aria-label={`Menu pengguna ${user.username}`} disabled>
                   <span className="max-w-32 truncate">{user.username}</span>
                   <Badge variant="secondary" className="capitalize">
                     {user.role === "network_engineer" ? "Engineer" : user.role}
                   </Badge>
                 </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>
-                  {user.username}
-                  <span className="block text-xs font-normal text-muted-foreground">
-                    {user.role === "network_engineer" ? "network_engineer" : user.role}
-                  </span>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={onLogout}>
-                  <LogOut className="h-4 w-4" aria-hidden="true" />
-                  Keluar
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+              }
+            >
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" variant="outline" aria-label={`Menu pengguna ${user.username}`}>
+                    <span className="max-w-32 truncate">{user.username}</span>
+                    <Badge variant="secondary" className="capitalize">
+                      {user.role === "network_engineer" ? "Engineer" : user.role}
+                    </Badge>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuLabel>
+                    {user.username}
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {user.role === "network_engineer" ? "network_engineer" : user.role}
+                    </span>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={onLogout}>
+                    <LogOut className="h-4 w-4" aria-hidden="true" />
+                    Keluar
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </Suspense>
           </div>
         </header>
 

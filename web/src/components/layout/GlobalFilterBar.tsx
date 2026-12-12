@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { api } from "@/lib/api/client";
@@ -7,13 +7,40 @@ import { useGlobalFilters, RANGE_PRESETS, type RangePreset, type RefreshInterval
 import { browserTimezone } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+// Select Radix dimuat lazy agar tidak berada di jalur awal.
+const Select = lazy(() => import("@/components/ui/select").then((m) => ({ default: m.Select })));
+const SelectTrigger = lazy(() => import("@/components/ui/select").then((m) => ({ default: m.SelectTrigger })));
+const SelectValue = lazy(() => import("@/components/ui/select").then((m) => ({ default: m.SelectValue })));
+const SelectContent = lazy(() => import("@/components/ui/select").then((m) => ({ default: m.SelectContent })));
+const SelectItem = lazy(() => import("@/components/ui/select").then((m) => ({ default: m.SelectItem })));
+
+function NativeSelectFallback({
+  id,
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: { value: string; label: string }[];
+}) {
+  return (
+    <select
+      id={id}
+      aria-label={label}
+      className="h-9 w-36 rounded-md border border-input bg-transparent px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>{o.label}</option>
+      ))}
+    </select>
+  );
+}
 
 const ALL = "__all__";
 
@@ -70,19 +97,34 @@ export function GlobalFilterBar() {
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label htmlFor="filter-range">Rentang waktu</Label>
-          <Select value={filters.isPreset && filters.rangePreset ? filters.rangePreset : "custom"} onValueChange={onPresetChange}>
-            <SelectTrigger id="filter-range" className="w-36" aria-label="Rentang waktu preset">
-              <SelectValue placeholder="Pilih rentang" />
-            </SelectTrigger>
-            <SelectContent>
-              {RANGE_PRESETS.map((p) => (
-                <SelectItem key={p.value} value={p.value}>
-                  {p.label} terakhir
-                </SelectItem>
-              ))}
-              <SelectItem value="custom">Rentang khusus…</SelectItem>
-            </SelectContent>
-          </Select>
+          <Suspense
+            fallback={
+              <NativeSelectFallback
+                id="filter-range"
+                label="Rentang waktu preset"
+                value={filters.isPreset && filters.rangePreset ? filters.rangePreset : "custom"}
+                onChange={onPresetChange}
+                options={[
+                  ...RANGE_PRESETS.map((p) => ({ value: p.value, label: `${p.label} terakhir` })),
+                  { value: "custom", label: "Rentang khusus…" },
+                ]}
+              />
+            }
+          >
+            <Select value={filters.isPreset && filters.rangePreset ? filters.rangePreset : "custom"} onValueChange={onPresetChange}>
+              <SelectTrigger id="filter-range" className="w-36" aria-label="Rentang waktu preset">
+                <SelectValue placeholder="Pilih rentang" />
+              </SelectTrigger>
+              <SelectContent>
+                {RANGE_PRESETS.map((p) => (
+                  <SelectItem key={p.value} value={p.value}>
+                    {p.label} terakhir
+                  </SelectItem>
+                ))}
+                <SelectItem value="custom">Rentang khusus…</SelectItem>
+              </SelectContent>
+            </Select>
+          </Suspense>
         </div>
 
         <div className="space-y-1">
