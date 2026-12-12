@@ -110,7 +110,7 @@ if [ -n "$SKIP_LIVE" ]; then
   echo "SKIP live checks (SKIP_LIVE=1)"
 else
   check_gzip() { # $1=url $2=label
-    hdrs=$(curl -fsSI -H 'Accept-Encoding: gzip' "$1" 2>/dev/null || true)
+    hdrs=$(curl -fsS -D - -o /dev/null -H 'Accept-Encoding: gzip' "$1" 2>/dev/null || true)
     [ -n "$hdrs" ] || { bad "live tidak terjangkau: $1 ($2)"; return; }
     if printf '%s\n' "$hdrs" | grep -qi '^Content-Encoding: gzip'; then ok "gzip PASS $2 ($1)"; else bad "gzip FAIL $2 ($1): header=$(printf '%s' "$hdrs" | head -1)"; fi
   }
@@ -126,7 +126,17 @@ else
   else
     check_gzip "$WEB_URL/" "SPA root"
   fi
-  check_gzip "$API_URL/api/v1/healthz" "API JSON healthz"
+  # Probe JSON: endpoint kecil (healthz, 35B) tidak ter-gzip karena di bawah
+  # gzip_min_length=1024 — itu perilaku benar. Gunakan daftar config-audit
+  # (body besar) bila token tersedia; selain itu andalkan gzip_types + aset JS.
+  if [ -n "${GATE_TOKEN:-}" ]; then
+    _from=$(date -u -v-1H +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)
+    _to=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    _hdrs=$(curl -fsS -D - -o /dev/null -H 'Accept-Encoding: gzip' -H "Authorization: Bearer $GATE_TOKEN" "$API_URL/api/v1/system/config-audit?from=$_from&to=$_to&limit=50" 2>/dev/null || true)
+    if printf '%s\n' "$_hdrs" | grep -qi '^Content-Encoding: gzip'; then ok "gzip PASS API JSON config-audit"; else bad "gzip FAIL API JSON config-audit: $(printf '%s' "$_hdrs" | head -1)"; fi
+  else
+    echo "SKIP probe JSON API (GATE_TOKEN tidak ter-set; bukti gzip_types + aset JS tetap diverifikasi)"
+  fi
 fi
 
 echo "== RESULT =="
