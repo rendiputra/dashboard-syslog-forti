@@ -158,11 +158,11 @@ type CfgAttr struct {
 
 var recordPool = sync.Pool{
 	New: func() any {
-		return &Record{Extra: make(map[string]string, 8)}
+		return &Record{} // Fase 6: Extra lazy, dibuat saat unknown key pertama
 	},
 }
 
-// GetRecord mengambil Record dari pool (Extra sudah dialokasikan).
+// GetRecord mengambil Record dari pool. Extra mulai nil (lazy Fase 6; aman untuk range/read).
 func GetRecord() *Record {
 	return recordPool.Get().(*Record)
 }
@@ -178,7 +178,8 @@ func PutRecord(r *Record) {
 
 // Reset mengosongkan seluruh field agar aman dipakai ulang dari pool.
 func (r *Record) Reset() {
-	*r = Record{Extra: r.Extra}
-	clear(r.Extra)
+	extra := r.Extra
+	*r = Record{Extra: extra}
+	clear(extra)
 	r.CfgAttrParseOK = true // default; parser menimpa untuk event config
 }

@@ -173,3 +173,33 @@ func ExampleParse() {
 	PutRecord(rec)
 	// Output: 0000000013 eff=100 mac=aa:bb:cc:dd:ee:ff
 }
+
+func TestParseNoRawAndLazyExtra(t *testing.T) {
+	// RED Fase 6: ParseOpts{StoreRaw:false} tidak mengisi RawLog; traffic bersih tanpa key tak dikenal TIDAK mengalokasikan Extra.
+	rec := GetRecord()
+	defer PutRecord(rec)
+	payload := []byte(`<189>date=2026-12-12 time=00:00:00 eventtime=1797033600 tz="+0700" devid="FGTEST01" devname="FGT-01" vd="root" logid="0000000013" type="traffic" subtype="forward" action="accept" srcip=10.10.20.45 dstip=8.8.8.8 sentbyte=1 rcvdbyte=2`)
+	require.NoError(t, ParseWithOptions(payload, testSrc, testIngest, rec, ParseOptions{StoreRaw: false}))
+	assert.Empty(t, rec.RawLog)
+	assert.Nil(t, rec.Extra, "traffic tanpa unknown key tidak boleh mengalokasikan Extra")
+	// PutRecord -> parse event dengan unknown key memakai Record yang sama: Extra dibuat lazy dan benar.
+	PutRecord(rec)
+	rec2 := GetRecord()
+	defer PutRecord(rec2)
+	require.NoError(t, ParseWithOptions([]byte(`<189>date=2026-12-12 time=00:00:00 eventtime=1797033600 devid="FGT-01" vd="root" logid="0000000013" type="traffic" action="accept" srcip=10.10.20.45 dstip=8.8.8.8 weirdkey="v1"`), testSrc, testIngest, rec2, ParseOptions{StoreRaw: false}))
+	assert.Equal(t, "v1", rec2.Extra["weirdkey"])
+}
+
+func BenchmarkParseTrafficNoRaw(b *testing.B) {
+	payload := []byte(`<189>date=2026-12-12 time=00:00:00 eventtime=1797033600 tz="+0700" devid="FGTEST01" devname="FGT-01" vd="root" logid="0000000013" type="traffic" subtype="forward" level="notice" action="accept" sessionid=12345 srcip=10.10.20.45 srcport=54321 srcintf="port1" srcmac="AA:BB:CC:DD:EE:FF" dstip=8.8.8.8 dstport=443 dstintf="wan1" dstmac="11:22:33:44:55:66" proto=6 policyid=10 policyname="Internet" service="HTTPS" sentbyte=1000 rcvdbyte=2000 sentpkt=3 rcvdpkt=4 duration=12 msg="close"`)
+	src := netip.MustParseAddr("10.10.0.1")
+	ingest := time.Date(2026, 12, 12, 0, 0, 5, 0, time.UTC)
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		rec := GetRecord()
+		if err := ParseWithOptions(payload, src, ingest, rec, ParseOptions{StoreRaw: false}); err != nil {
+			b.Fatal(err)
+		}
+		PutRecord(rec)
+	}
+}
