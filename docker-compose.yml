@@ -133,17 +133,26 @@ services:
   fgt-web:
     build:
       context: ./web
-      dockerfile: Dockerfile # Nginx Debian ter-pin (bukan Alpine)
+      dockerfile: Dockerfile # node bookworm -> nginx-unprivileged Debian (bukan Alpine)
     container_name: fgt_web
     restart: unless-stopped
     logging: *default-logging
     mem_limit: 512m
     cpus: 1.0
+    user: "101:101" # nginx-unprivileged
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
     depends_on:
       - fgt-api
     ports:
-      - "80:80"
-      - "443:443"
+      - "80:8080"
     networks:
       - fgt_net
 

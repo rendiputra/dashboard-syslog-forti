@@ -4,3 +4,4 @@ deploy/clickhouse/users.d/roles.xml
 web/node_modules/
 web/dist/
 .worktrees/
+web/*.tsbuildinfo
