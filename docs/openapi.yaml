@@ -1,0 +1,591 @@
+openapi: 3.0.3
+info:
+  title: FortiGate Syslog Analytics & Audit Dashboard API
+  version: 1.0.0
+  description: >
+    REST API fgt-api Fase 3. ClickHouse read-only (fgt_reader, tanpa FINAL),
+    PostgreSQL untuk RBAC/metadata. Semua respons bisnis dibungkus
+    {data, meta}; error: {error:{code,message}}.
+servers:
+  - url: http://localhost:8080
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    FromParam:
+      name: from
+      in: query
+      required: true
+      schema: {type: string, format: date-time}
+    ToParam:
+      name: to
+      in: query
+      required: true
+      schema: {type: string, format: date-time}
+    DevIDParam:
+      name: devid
+      in: query
+      schema: {type: string}
+    VDParam:
+      name: vd
+      in: query
+      schema: {type: string}
+    LimitParam:
+      name: limit
+      in: query
+      schema: {type: integer, default: 10}
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/healthz:
+    get:
+      summary: "Probe liveness tanpa auth."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/readyz:
+    get:
+      summary: "Probe kesiapan (Ping CH+PG)."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/auth/login:
+    post:
+      summary: "Login JWT (username/password -> token Bearer)."
+      responses:
+        '200': {description: OK}
+        '201': {description: Created}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/auth/me:
+    get:
+      summary: "Profil user dari token."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/executive/overview:
+    get:
+      summary: "Executive Overview gabungan CH+PG."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/traffic/bandwidth:
+    get:
+      summary: "Timeseries bandwidth per menit/interface/vwlname."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/traffic/talkers:
+    get:
+      summary: "Top Talkers + indikasi scan."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/traffic/destinations:
+    get:
+      summary: "Top Destinations + ISO + GeoIP city."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/traffic/services:
+    get:
+      summary: "Top services/apps/port."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/traffic/sankey:
+    get:
+      summary: "Sankey flow nodes & links."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/traffic/policies:
+    get:
+      summary: "Efektivitas policy + zero-hit hygiene (FULL OUTER JOIN)."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/traffic/endpoint-trace:
+    get:
+      summary: "Forensik IP<->MAC<->User (engineer+)."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/traffic/raw-search:
+    get:
+      summary: "Pencarian raw log terpaginasi (engineer+)."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/security/summary:
+    get:
+      summary: "Ringkasan UTM per subtype/severity."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/security/timeline:
+    get:
+      summary: "Timeline UTM (alias summary)."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/security/top-dhost:
+    get:
+      summary: "Top dhost terblokir."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/security/countries:
+    get:
+      summary: "Choropleth ISO per negara asal."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/security/attack-map:
+    get:
+      summary: "Attack map Top-N IP publik + GeoIP."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/security/events:
+    get:
+      summary: "Daftar event UTM terpaginasi (engineer+)."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/vpn/summary:
+    get:
+      summary: "Ringkasan VPN per subtype/action."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/vpn/brute-force:
+    get:
+      summary: "Deteksi brute-force ssl-login-fail."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/vpn/events:
+    get:
+      summary: "Event VPN terpaginasi (engineer+)."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/sdwan/series:
+    get:
+      summary: "Series SLA SD-WAN."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/system/health:
+    get:
+      summary: "Health timeseries + CPS valid."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/system/clock-skew:
+    get:
+      summary: "Drift NTP per devid (maks 1 jam)."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/system/config-audit:
+    get:
+      summary: "Daftar config audit + diff."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/system/config-audit/detail:
+    get:
+      summary: "Detail config audit terbaru per cfgobj."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/metadata/sites:
+    get:
+      summary: "Daftar site."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/metadata/ha-groups:
+    get:
+      summary: "Daftar HA group."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/metadata/devices:
+    get:
+      summary: "Device metadata + status aktif CH."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/metadata/interfaces:
+    get:
+      summary: "Kapasitas interface."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/alerts/rules:
+    get:
+      summary: "Daftar alert rule."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/metadata/sites:
+    post:
+      summary: "Buat site (admin)."
+      responses:
+        '200': {description: OK}
+        '201': {description: Created}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/metadata/sites/{id}:
+    put:
+      summary: "Ubah site (admin)."
+      responses:
+        '200': {description: OK}
+        '201': {description: Created}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/metadata/sites/{id}:
+    delete:
+      summary: "Hapus site (admin)."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/metadata/ha-groups:
+    post:
+      summary: "Buat HA group (admin)."
+      responses:
+        '200': {description: OK}
+        '201': {description: Created}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/metadata/ha-groups/{id}:
+    delete:
+      summary: "Hapus HA group (admin)."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/metadata/devices:
+    put:
+      summary: "Upsert device metadata (admin)."
+      responses:
+        '200': {description: OK}
+        '201': {description: Created}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/metadata/devices:
+    delete:
+      summary: "Hapus device metadata via query (admin)."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/metadata/interfaces:
+    put:
+      summary: "Upsert kapasitas interface (admin)."
+      responses:
+        '200': {description: OK}
+        '201': {description: Created}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/metadata/interfaces:
+    delete:
+      summary: "Hapus kapasitas via query (admin)."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/alerts/rules:
+    post:
+      summary: "Buat alert rule (engineer+)."
+      responses:
+        '200': {description: OK}
+        '201': {description: Created}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/alerts/rules/{id}:
+    put:
+      summary: "Ubah alert rule (engineer+)."
+      responses:
+        '200': {description: OK}
+        '201': {description: Created}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/alerts/rules/{id}:
+    delete:
+      summary: "Hapus alert rule (engineer+)."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/admin/users:
+    get:
+      summary: "Daftar user (admin)."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/admin/users:
+    post:
+      summary: "Buat user (admin)."
+      responses:
+        '200': {description: OK}
+        '201': {description: Created}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/admin/users/{id}:
+    put:
+      summary: "Ubah user (admin)."
+      responses:
+        '200': {description: OK}
+        '201': {description: Created}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/admin/users/{id}:
+    delete:
+      summary: "Hapus user (admin)."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
+  /api/v1/admin/audit-log:
+    get:
+      summary: "Baca audit aksi aplikasi (admin)."
+      responses:
+        '200': {description: OK}
+        '400': {description: Validation error}
+        '401': {description: Unauthorized}
+        '403': {description: Forbidden (RBAC)}
+        '404': {description: Not found}
+        '422': {description: ClickHouse limit exceeded}
+        '504': {description: ClickHouse timeout}
