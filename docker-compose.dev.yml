@@ -13,3 +13,11 @@ services:
       - "127.0.0.1:6060:6060"
     environment:
       CH_DSN: "clickhouse://fgt_ingestor:${CH_INGESTOR_PASSWORD}@clickhouse:9000/fortigate_syslog?compress=lz4"
+
+  fgt-api:
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      BOOTSTRAP_ADMIN_USER: "${BOOTSTRAP_ADMIN_USER:-}"
+      BOOTSTRAP_ADMIN_PASSWORD: "${BOOTSTRAP_ADMIN_PASSWORD:-}"
+      CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-http://localhost:5173}"
