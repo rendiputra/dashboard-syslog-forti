@@ -257,6 +257,20 @@ dengan cara ini; perlakukan sebagai data analitik yang dapat dibangun ulang
 dari retensi masuk, kecuali kebutuhan audit yang mengharuskan backup volume
 khusus oleh prosedur platform Anda.
 
+### 9.0 Prasyarat bukti introspeksi load-test (`system.parts`)
+
+`scripts/loadtest.sh` membaca `system.parts` untuk bukti jumlah parts dan
+rasio kompresi. Akun aplikasi (`fgt_admin`, `fgt_ingestor`, `fgt_reader`)
+sengaja **tidak** diberi grant `system.*` (least privilege), sehingga pada
+deployment standar query tersebut ditolak. Script mencoba akun aplikasi
+terlebih dahulu; bila ditolak, script menggunakan introspeksi lokal di dalam
+container ClickHouse (akun `default` dengan kata sandi kosong pada konfigurasi
+default image). Bila akun `default` Anda berpassword, langkah bukti parts
+akan gagal secara eksplisit (script exit non-zero, bukan PASS palsu) — dalam
+hal itu bacalah `system.parts` melalui prosedur administratif platform Anda
+dan catat hasilnya terpisah. Jangan melonggarkan grant akun aplikasi hanya
+untuk memuluskan script.
+
 ## 9. Troubleshooting
 
 ### 9.1 NTP clock skew / log replay
