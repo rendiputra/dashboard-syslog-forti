@@ -57,3 +57,4 @@ func (c *captureBatch) Send() error                     { return nil }
 func (c *captureBatch) Abort() error                    { return nil }
 func (c *captureBatch) Close() error                    { return nil }
 func (c *captureBatch) IsSent() bool                    { return false }
+func (c *captureBatch) Rows() int                       { return len(c.rows) }
