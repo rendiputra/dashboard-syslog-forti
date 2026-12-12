@@ -1,20 +1,64 @@
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect, type ReactNode } from "react";
 import { createBrowserRouter, Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { useAuth } from "@/providers/AuthProvider";
 import { setUnauthorizedHandler } from "@/lib/api/client";
 import { ProtectedRoute } from "@/components/layout/ProtectedRoute";
 import { AppShell } from "@/components/layout/AppShell";
 import { LoginPage } from "@/pages/Login";
-import { ExecutiveOverviewPage } from "@/pages/executive/ExecutiveOverview";
-import { PlaceholderPage } from "@/pages/placeholders/PlaceholderPage";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { Role } from "@/lib/api/types";
+
+// Halaman modul dimuat lazy per rute agar chunk awal hanya berisi shell + login + executive.
+const ExecutiveOverviewPage = lazy(() =>
+  import("@/pages/executive/ExecutiveOverview").then((m) => ({ default: m.ExecutiveOverviewPage })),
+);
+const TrafficPage = lazy(() => import("@/pages/traffic/TrafficPage").then((m) => ({ default: m.TrafficPage })));
+const EndpointTracePage = lazy(() =>
+  import("@/pages/traffic/EndpointTracePage").then((m) => ({ default: m.EndpointTracePage })),
+);
+const RawSearchPage = lazy(() => import("@/pages/traffic/RawSearchPage").then((m) => ({ default: m.RawSearchPage })));
+const SecurityPage = lazy(() => import("@/pages/security/SecurityPage").then((m) => ({ default: m.SecurityPage })));
+const VpnPage = lazy(() => import("@/pages/vpn/VpnPage").then((m) => ({ default: m.VpnPage })));
+const SdwanPage = lazy(() => import("@/pages/sdwan/SdwanPage").then((m) => ({ default: m.SdwanPage })));
+const SystemHealthPage = lazy(() =>
+  import("@/pages/system/SystemHealthPage").then((m) => ({ default: m.SystemHealthPage })),
+);
+const ConfigAuditPage = lazy(() =>
+  import("@/pages/system/ConfigAuditPage").then((m) => ({ default: m.ConfigAuditPage })),
+);
+const AlertsPage = lazy(() => import("@/pages/alerts/AlertsPage").then((m) => ({ default: m.AlertsPage })));
+const MetadataPage = lazy(() => import("@/pages/admin/MetadataPage").then((m) => ({ default: m.MetadataPage })));
+const UsersPage = lazy(() => import("@/pages/admin/UsersPage").then((m) => ({ default: m.UsersPage })));
+const AuditLogPage = lazy(() => import("@/pages/admin/AuditLogPage").then((m) => ({ default: m.AuditLogPage })));
 
 const ALL: Role[] = ["admin", "network_engineer", "executive"];
 const ENG: Role[] = ["admin", "network_engineer"];
 const ADM: Role[] = ["admin"];
 
-function Shell({ children }: { children: import("react").ReactNode }) {
+function Shell({ children }: { children: ReactNode }) {
   return <AppShell>{children}</AppShell>;
+}
+
+function RouteFallback() {
+  return (
+    <div className="space-y-4" aria-busy="true">
+      <Skeleton className="h-8 w-64" />
+      <Skeleton className="h-40 w-full" />
+      <p className="text-sm text-muted-foreground" role="status">
+        Memuat modul…
+      </p>
+    </div>
+  );
+}
+
+function lazyElement(allow: Role[], element: ReactNode) {
+  return (
+    <ProtectedRoute allow={allow}>
+      <Shell>
+        <Suspense fallback={<RouteFallback />}>{element}</Suspense>
+      </Shell>
+    </ProtectedRoute>
+  );
 }
 
 function HomeRedirect() {
@@ -50,188 +94,20 @@ export const router = createBrowserRouter([
     element: <RootLayout />,
     children: [
       { path: "/login", element: <LoginPage /> },
-      {
-        path: "/",
-        element: <HomeRedirect />,
-      },
-  {
-    path: "/executive",
-    element: (
-      <ProtectedRoute allow={ALL}>
-        <Shell>
-          <ExecutiveOverviewPage />
-        </Shell>
-      </ProtectedRoute>
-    ),
-  },
-  {
-    path: "/traffic",
-    element: (
-      <ProtectedRoute allow={ALL}>
-        <Shell>
-          <PlaceholderPage
-            title="Traffic & Endpoint Tracing"
-            description="Bandwidth per antarmuka/SD-WAN, Top Talkers/Destinations/Services, Sankey flow, dan efektivitas policy."
-            scope={["Grafik bandwidth per interface dan vwlname", "Top Talkers dengan indikator scan", "Sankey dan hygiene policy (termasuk zero-hit)"]}
-          />
-        </Shell>
-      </ProtectedRoute>
-    ),
-  },
-  {
-    path: "/traffic/endpoint-trace",
-    element: (
-      <ProtectedRoute allow={ENG}>
-        <Shell>
-          <PlaceholderPage
-            title="Lacak Endpoint (IP ↔ MAC ↔ User)"
-            description="Forensik satu tahun: lacak perpindahan IP, MAC, dan pengguna dari waktu ke waktu."
-            scope={["Pencarian by IP/MAC/user/srcname", "Timeline first_seen–last_seen per perangkat"]}
-          />
-        </Shell>
-      </ProtectedRoute>
-    ),
-  },
-  {
-    path: "/traffic/raw-search",
-    element: (
-      <ProtectedRoute allow={ENG}>
-        <Shell>
-          <PlaceholderPage
-            title="Pencarian Log Mentah"
-            description="Jelajahi baris log mentah dengan pagination dan detail per baris."
-            scope={["Filter cepat devid/vd/srcip/dstip/user/dhost", "Expand per baris dengan extra Map"]}
-          />
-        </Shell>
-      </ProtectedRoute>
-    ),
-  },
-  {
-    path: "/security",
-    element: (
-      <ProtectedRoute allow={ALL}>
-        <Shell>
-          <PlaceholderPage
-            title="Keamanan / UTM"
-            description="IPS, WebFilter, DNS, antivirus, dan DoS: ringkasan ancaman, choropleth negara, dan peta serangan."
-            scope={["Timeline per subtype/severity", "Choropleth ISO dan attack map Top-N IP publik"]}
-          />
-        </Shell>
-      </ProtectedRoute>
-    ),
-  },
-  {
-    path: "/vpn",
-    element: (
-      <ProtectedRoute allow={ALL}>
-        <Shell>
-          <PlaceholderPage
-            title="VPN & Autentikasi"
-            description="SSL-VPN, IPsec, deteksi brute-force, tunnel flapping, dan kegagalan FSSO/LDAP/RADIUS."
-            scope={["Agregasi ssl-login-fail per IP/pengguna", "Kegagalan autentikasi terfilter"]}
-          />
-        </Shell>
-      </ProtectedRoute>
-    ),
-  },
-  {
-    path: "/sdwan",
-    element: (
-      <ProtectedRoute allow={ALL}>
-        <Shell>
-          <PlaceholderPage
-            title="SD-WAN & SLA ISP"
-            description="Latency, jitter, dan packet loss per healthcheck/antarmuka beserta timeline failover."
-            scope={["Series latency/jitter/packetloss", "Timeline peristiwa failover"]}
-          />
-        </Shell>
-      </ProtectedRoute>
-    ),
-  },
-  {
-    path: "/system/health",
-    element: (
-      <ProtectedRoute allow={ALL}>
-        <Shell>
-          <PlaceholderPage
-            title="Kesehatan Perangkat"
-            description="CPU, RAM, disk, sesi, CPS valid dari perf-stat, conserve mode, dan drift jam NTP."
-            scope={["Timeseries kesehatan + CPS setup_rate_cps", "Clock skew per perangkat (abs ts−ingest_ts)"]}
-          />
-        </Shell>
-      </ProtectedRoute>
-    ),
-  },
-  {
-    path: "/system/config-audit",
-    element: (
-      <ProtectedRoute allow={ALL}>
-        <Shell>
-          <PlaceholderPage
-            title="Audit Konfigurasi"
-            description="Jejak perubahan konfigurasi dengan diff Before vs After dan fallback cfgattr mentah."
-            scope={["Daftar + detail diff changes.*", "Filter admin/channel/IP dan event sistem"]}
-          />
-        </Shell>
-      </ProtectedRoute>
-    ),
-  },
-  {
-    path: "/alerts",
-    element: (
-      <ProtectedRoute allow={ENG}>
-        <Shell>
-          <PlaceholderPage
-            title="Aturan Alert"
-            description="Kelola aturan alert (CRUD) untuk lima modul operasional."
-            scope={["Daftar + formulir rule", "Severity info/warning/critical"]}
-          />
-        </Shell>
-      </ProtectedRoute>
-    ),
-  },
-  {
-    path: "/admin/metadata",
-    element: (
-      <ProtectedRoute allow={ADM}>
-        <Shell>
-          <PlaceholderPage
-            title="Metadata Jaringan"
-            description="Kelola site, HA group, mapping perangkat, dan kapasitas WAN."
-            scope={["CRUD sites dan ha_groups", "Device metadata + kapasitas interface (is_wan, display_label)"]}
-          />
-        </Shell>
-      </ProtectedRoute>
-    ),
-  },
-  {
-    path: "/admin/users",
-    element: (
-      <ProtectedRoute allow={ADM}>
-        <Shell>
-          <PlaceholderPage
-            title="Manajemen Pengguna"
-            description="Kelola pengguna dan peran (admin, network_engineer, executive)."
-            scope={["CRUD users tanpa pernah menampilkan hash", "Peran dan status aktif"]}
-          />
-        </Shell>
-      </ProtectedRoute>
-    ),
-  },
-  {
-    path: "/admin/audit-log",
-    element: (
-      <ProtectedRoute allow={ADM}>
-        <Shell>
-          <PlaceholderPage
-            title="Log Audit Aplikasi"
-            description="Jejak semua aksi mutasi aplikasi beserta aktor dan IP klien."
-            scope={["Daftar audit terbaru", "Filter aktor/target (Fase 5)"]}
-          />
-        </Shell>
-      </ProtectedRoute>
-    ),
-  },
+      { path: "/", element: <HomeRedirect /> },
+      { path: "/executive", element: lazyElement(ALL, <ExecutiveOverviewPage />) },
+      { path: "/traffic", element: lazyElement(ALL, <TrafficPage />) },
+      { path: "/traffic/endpoint-trace", element: lazyElement(ENG, <EndpointTracePage />) },
+      { path: "/traffic/raw-search", element: lazyElement(ENG, <RawSearchPage />) },
+      { path: "/security", element: lazyElement(ALL, <SecurityPage />) },
+      { path: "/vpn", element: lazyElement(ALL, <VpnPage />) },
+      { path: "/sdwan", element: lazyElement(ALL, <SdwanPage />) },
+      { path: "/system/health", element: lazyElement(ALL, <SystemHealthPage />) },
+      { path: "/system/config-audit", element: lazyElement(ALL, <ConfigAuditPage />) },
+      { path: "/alerts", element: lazyElement(ENG, <AlertsPage />) },
+      { path: "/admin/metadata", element: lazyElement(ADM, <MetadataPage />) },
+      { path: "/admin/users", element: lazyElement(ADM, <UsersPage />) },
+      { path: "/admin/audit-log", element: lazyElement(ADM, <AuditLogPage />) },
     ],
   },
 ]);

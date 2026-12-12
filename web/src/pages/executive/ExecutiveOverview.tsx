@@ -1,14 +1,40 @@
-import { useQuery } from "@tanstack/react-query";
-import { Activity, AlertTriangle, Gauge, MonitorSmartphone, RefreshCw, ServerCog } from "lucide-react";
-import { api, ApiError } from "@/lib/api/client";
+import { useMemo } from "react";
+import { Link } from "react-router";
+import { Activity, AlertTriangle, ArrowRight, Gauge, MonitorSmartphone, RefreshCw, ServerCog } from "lucide-react";
+import { useExecutiveOverview, useBandwidth } from "@/lib/api/moduleQueries";
+import { ApiError } from "@/lib/api/client";
 import type { ExecutiveOverview as ExecutiveData } from "@/lib/api/types";
 import { useGlobalFilters } from "@/hooks/useGlobalFilters";
+import { useAuth } from "@/providers/AuthProvider";
 import { formatBytes, formatCompact, formatNumber } from "@/lib/format";
 import { KpiCard } from "@/components/primitives/KpiCard";
 import { ChartCard } from "@/components/primitives/ChartCard";
+import { ChartContainer } from "@/components/primitives/ChartContainer";
 import { MetricMethodologyBadge } from "@/components/primitives/MetricMethodologyBadge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+
+function ExecutiveTrend({ rows }: { rows: import("@/lib/api/moduleTypes").BandwidthRow[] }) {
+  const option = useMemo(() => {
+    const sorted = [...rows].sort((a, b) => a.bucket.localeCompare(b.bucket));
+    return {
+      tooltip: { trigger: "axis" },
+      legend: { data: ["Kirim", "Terima", "Total"] },
+      grid: { left: 52, right: 16, top: 34, bottom: 26 },
+      xAxis: {
+        type: "time",
+        axisLabel: { formatter: (v: number) => new Date(v).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) },
+      },
+      yAxis: { type: "value", axisLabel: { formatter: (v: number) => formatBytes(v) } },
+      series: [
+        { name: "Kirim", type: "line", smooth: true, areaStyle: { opacity: 0.22 }, data: sorted.map((r) => [new Date(r.bucket).getTime(), r.sent_bytes]) },
+        { name: "Terima", type: "line", smooth: true, areaStyle: { opacity: 0.12 }, data: sorted.map((r) => [new Date(r.bucket).getTime(), r.rcvd_bytes]) },
+        { name: "Total", type: "line", smooth: true, data: sorted.map((r) => [new Date(r.bucket).getTime(), r.sent_bytes + r.rcvd_bytes]) },
+      ],
+    } as Record<string, unknown>;
+  }, [rows]);
+  return <ChartContainer kind="base" option={option} height={240} ariaLabel="Tren volume trafik eksekutif" />;
+}
 
 function peakUtilization(data: ExecutiveData): number | null {
   let best: number | null = null;
@@ -21,16 +47,10 @@ function peakUtilization(data: ExecutiveData): number | null {
 
 export function ExecutiveOverviewPage() {
   const filters = useGlobalFilters();
-  const params: Record<string, string> = { from: filters.from, to: filters.to };
-  if (filters.devid) params.devid = filters.devid;
-  if (filters.vd) params.vd = filters.vd;
-
-  const query = useQuery({
-    queryKey: ["executive-overview", filters.from, filters.to, filters.devid, filters.vd],
-    queryFn: ({ signal }) => api.get<ExecutiveData>("/executive/overview", params, signal),
-    refetchInterval: filters.effectiveRefreshSeconds > 0 ? filters.effectiveRefreshSeconds * 1000 : false,
-    staleTime: 15_000,
-  });
+  const { user } = useAuth();
+  const canDrill = user?.role === "admin" || user?.role === "network_engineer";
+  const query = useExecutiveOverview(filters);
+  const trend = useBandwidth(filters);
 
   const data = query.data;
 
@@ -143,6 +163,18 @@ export function ExecutiveOverviewPage() {
           statusLabel={data.conserve_mode_active ? "Conserve mode aktif" : "Perangkat normal"}
           icon={<Activity className="h-4 w-4 text-muted-foreground" aria-hidden="true" />}
         />
+
+        {canDrill ? (
+          <p className="text-sm sm:col-span-2 xl:col-span-3">
+            <Link
+              to="/system/config-audit"
+              className="inline-flex items-center gap-1 text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+            >
+              Lihat audit konfigurasi <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+            <span className="text-muted-foreground"> · ancaman detail di menu Keamanan.</span>
+          </p>
+        ) : null}
       </div>
 
       <ChartCard
@@ -184,6 +216,19 @@ export function ExecutiveOverviewPage() {
             </tbody>
           </table>
         </div>
+      </ChartCard>
+
+      <ChartCard
+        title="Tren Volume Traffic"
+        description="Bytes per menit untuk rentang terpilih. Panel ini independen: kegagalannya tidak mengosongkan KPI di atas."
+        isLoading={trend.isPending}
+        isError={trend.isError}
+        errorMessage={trend.error instanceof ApiError ? trend.error.hint : trend.isError ? "Tren trafik gagal dimuat." : undefined}
+        isEmpty={!trend.isPending && (trend.data?.length ?? 0) === 0}
+        emptyMessage="Tidak ada titik bandwidth pada rentang terpilih."
+        onRetry={() => void trend.refetch()}
+      >
+        <ExecutiveTrend rows={trend.data ?? []} />
       </ChartCard>
 
       <p className="text-xs text-muted-foreground text-pretty" role="note">
