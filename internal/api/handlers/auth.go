@@ -66,6 +66,9 @@ func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	for i := range users {
 		users[i].PasswordHash = ""
 	}
+	if users == nil {
+		users = []postgres.User{}
+	}
 	auth.WriteJSON(w, http.StatusOK, users, nil)
 }
 
@@ -167,6 +170,9 @@ func (s *Server) handleListAudit(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeErr(w, 500, "internal", "gagal membaca audit log")
 		return
+	}
+	if rows == nil {
+		rows = []postgres.AuditRow{}
 	}
 	auth.WriteJSON(w, http.StatusOK, rows, nil)
 }

@@ -231,3 +231,15 @@ func TestCHFilterValidationNoConn(t *testing.T) {
 	err := chstate.ValidateRange(chstate.TableLogsRaw, chstate.Filter{From: now.Add(-31 * 24 * time.Hour), To: now})
 	assert.Error(t, err)
 }
+
+func TestEmptyAuditLogReturnsEmptyArray(t *testing.T) {
+	srv, _, _ := testServer(t)
+	token := login(t, srv, "admin1", "admin-pass-123")
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/audit-log", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	srv.Router().ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"data":[]`)
+	assert.NotContains(t, rec.Body.String(), `"data":null`)
+}
