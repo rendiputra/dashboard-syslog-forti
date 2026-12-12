@@ -38,8 +38,7 @@ func (s *Server) handleExecutiveOverview(w http.ResponseWriter, r *http.Request)
 			var devid, vd, devname string
 			var srcAddr net.IP
 			var first, last time.Time
-			var version uint64
-			if err := rows.Scan(&devid, &vd, &devname, &srcAddr, &first, &last, &version); err != nil {
+			if err := rows.Scan(&devid, &vd, &devname, &srcAddr, &first, &last); err != nil {
 				rows.Close()
 				writeCHErr(w, err)
 				return

@@ -463,10 +463,12 @@ func ConfigAuditDetailSQL() string {
 func ExecutiveBandwidthSQL(f Filter) string { return BandwidthSQL(f, "1m") }
 
 // DimDevicesSQL: dedup ReplacingMergeTree via argMax (tanpa FINAL).
+// Catatan: JANGAN menambahkan max(version) AS version — alias bertabrakan
+// dengan argumen version pada argMax (error 184 ClickHouse).
 func DimDevicesSQL() string {
 	return `SELECT devid, vd, argMax(devname, version) AS devname,
 		argMax(src_addr, version) AS src_addr, argMax(first_seen, version) AS first_seen,
-		argMax(last_seen, version) AS last_seen, max(version) AS version
+		argMax(last_seen, version) AS last_seen
 		FROM dim_devices GROUP BY devid, vd`
 }
 

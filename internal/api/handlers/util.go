@@ -4,6 +4,7 @@ package handlers
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -103,6 +104,7 @@ func writeErr(w http.ResponseWriter, status int, code, msg string) {
 func writeCHErr(w http.ResponseWriter, err error) {
 	status, code := chstate.MapCHError(err)
 	if status == 500 {
+		slog.Error("query ClickHouse gagal", "error", err)
 		writeErr(w, 500, "internal", "query ClickHouse gagal")
 		return
 	}
