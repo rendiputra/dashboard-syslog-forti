@@ -6,7 +6,7 @@ x-logging: &default-logging
 
 services:
   clickhouse:
-    image: clickhouse/clickhouse-server:26.8.62.8 # LTS Debian/Ubuntu (bukan -alpine/-distroless); tag terverifikasi di Docker Hub
+    image: clickhouse/clickhouse-server:26.8.62.8@sha256:a46f4e09a58c9866282219cda2db66b1483c7c4c053173b9662c030cc3458357 # LTS Debian/Ubuntu (bukan -alpine/-distroless); tag terverifikasi di Docker Hub
     container_name: fgt_clickhouse
     restart: unless-stopped
     logging: *default-logging
@@ -44,7 +44,7 @@ services:
       - fgt_net
 
   postgres:
-    image: postgres:16.6-bookworm # Pin exact patch tag
+    image: postgres:16.6-bookworm@sha256:557fea37a744d5f4c8faab304b0a90858b53ab119735a88c131fd19dab802f36 # Pin exact patch tag
     container_name: fgt_postgres
     restart: unless-stopped
     logging: *default-logging
