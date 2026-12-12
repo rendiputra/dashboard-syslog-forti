@@ -3,3 +3,4 @@ deploy/clickhouse/users.d/roles.xml
 .superpowers/
 web/node_modules/
 web/dist/
+.worktrees/
