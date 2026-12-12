@@ -1,4 +1,10 @@
 <clickhouse>
+    <!-- Image 26.8.62.8 tidak memuat listen_host pada config.xml bawaan dan
+         docker_related_config.xml tidak ter-include, sehingga server hanya
+         mendengarkan loopback. Eksplisitkan wildcard agar klien dari
+         container lain / host dapat terhubung (user tetap terproteksi password). -->
+    <listen_host>::</listen_host>
+    <listen_host>0.0.0.0</listen_host>
     <max_server_memory_usage_to_ram_ratio>0.75</max_server_memory_usage_to_ram_ratio>
     <query_log>
         <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
