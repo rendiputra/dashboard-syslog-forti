@@ -3,6 +3,7 @@ package clickhouse
 import (
 	"net/netip"
 
+	"github.com/ClickHouse/clickhouse-go/v2/lib/column"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"testing"
 	"time"
@@ -37,16 +38,22 @@ func TestCloneRecordNilExtraSafety(t *testing.T) {
 }
 
 func mustAddrT(t *testing.T) netip.Addr { t.Helper(); return netip.MustParseAddr("10.10.0.1") }
-func testIngestT(t *testing.T) time.Time { t.Helper(); return time.Date(2026, 12, 12, 0, 0, 5, 0, time.UTC) }
+func testIngestT(t *testing.T) time.Time {
+	t.Helper()
+	return time.Date(2026, 12, 12, 0, 0, 5, 0, time.UTC)
+}
 
 type captureBatch struct{ rows [][]any }
-func (c *captureBatch) Append(v ...any) error { c.rows = append(c.rows, append([]any(nil), v...)); return nil }
-func (c *captureBatch) AppendStruct(v any) error { return nil }
-func (c *captureBatch) Column(i int) driver.BatchColumn { return nil }
-func (c *captureBatch) Columns() []driver.BatchColumn { return nil }
-func (c *captureBatch) Flush() error { return nil }
-func (c *captureBatch) Send() error { return nil }
-func (c *captureBatch) Abort() error { return nil }
-func (c *captureBatch) Close() error { return nil }
-func (c *captureBatch) IsSent() bool { return false }
 
+func (c *captureBatch) Append(v ...any) error {
+	c.rows = append(c.rows, append([]any(nil), v...))
+	return nil
+}
+func (c *captureBatch) AppendStruct(v any) error        { return nil }
+func (c *captureBatch) Column(i int) driver.BatchColumn { return nil }
+func (c *captureBatch) Columns() []column.Interface     { return nil }
+func (c *captureBatch) Flush() error                    { return nil }
+func (c *captureBatch) Send() error                     { return nil }
+func (c *captureBatch) Abort() error                    { return nil }
+func (c *captureBatch) Close() error                    { return nil }
+func (c *captureBatch) IsSent() bool                    { return false }
