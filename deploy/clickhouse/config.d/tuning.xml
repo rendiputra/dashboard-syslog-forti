@@ -3,7 +3,8 @@
          docker_related_config.xml tidak ter-include, sehingga server hanya
          mendengarkan loopback. Eksplisitkan wildcard agar klien dari
          container lain / host dapat terhubung (user tetap terproteksi password). -->
-    <listen_host>::</listen_host>
+    <!-- Satu wildcard IPv4: dua listen_host (:: + 0.0.0.0) membuat bind 9009
+         interserver konflik pada volume baru (terbukti di E2E Fase 3). -->
     <listen_host>0.0.0.0</listen_host>
     <max_server_memory_usage_to_ram_ratio>0.75</max_server_memory_usage_to_ram_ratio>
     <query_log>
