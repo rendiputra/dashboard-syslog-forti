@@ -295,6 +295,9 @@ export function useClockSkew(fromIso: string, toIso: string, devid: string, enab
 export interface ConfigAuditParams {
   hideSystem?: boolean;
   user?: string;
+  uiChannel?: string;
+  adminIp?: string;
+  cfgpath?: string;
   limit?: number;
   offset?: number;
 }
@@ -304,6 +307,9 @@ export function useConfigAuditList(f: Filters, extra: ConfigAuditParams, enabled
   // Selalu kirim eksplisit agar default UI (hide=true) tidak bergantung perilaku kosong.
   params.hide_system = extra.hideSystem ?? true;
   if (extra.user) params.user = extra.user;
+  if (extra.uiChannel) params.ui_channel = extra.uiChannel;
+  if (extra.adminIp) params.admin_ip = extra.adminIp;
+  if (extra.cfgpath) params.cfgpath = extra.cfgpath;
   if (extra.limit) params.limit = extra.limit;
   if (extra.offset) params.offset = extra.offset;
   return useModQuery<ConfigAuditRow[]>(

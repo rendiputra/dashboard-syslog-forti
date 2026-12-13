@@ -1,0 +1,10 @@
+.git
+.env
+deploy/clickhouse/users.d/roles.xml
+.superpowers
+.worktrees
+artifacts
+web/node_modules
+web/dist
+**/*.mmdb
+*.log

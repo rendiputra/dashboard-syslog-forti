@@ -319,6 +319,18 @@ paths:
   /api/v1/system/config-audit:
     get:
       summary: "Daftar config audit + diff."
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date-time}}
+        - {name: to, in: query, required: true, schema: {type: string, format: date-time}}
+        - {name: devid, in: query, schema: {type: string}}
+        - {name: vd, in: query, schema: {type: string}}
+        - {name: user, in: query, description: "Filter admin_user (exact).", schema: {type: string}}
+        - {name: ui_channel, in: query, description: "Filter kanal UI config-audit (exact).", schema: {type: string}}
+        - {name: admin_ip, in: query, description: "Filter IP admin (exact, wajib IPv4 valid; IPv6/invalid -> 400).", schema: {type: string, format: ipv4}}
+        - {name: cfgpath, in: query, description: "Filter jalur konfigurasi (exact).", schema: {type: string}}
+        - {name: hide_system, in: query, schema: {type: boolean}}
+        - {name: limit, in: query, schema: {type: integer}}
+        - {name: offset, in: query, schema: {type: integer}}
       responses:
         '200': {description: OK}
         '400': {description: Validation error}

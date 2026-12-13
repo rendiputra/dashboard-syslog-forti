@@ -44,6 +44,7 @@ type Filter struct {
 	DevID, VD, SrcIP, Mac, User        string
 	DHost, SrcName, Action             string
 	Subtype, Severity, AttackName, CVE string
+	UIChannel, AdminIP, CfgPath        string // hanya config-audit (Fase 6); exact-match, terparameterisasi
 	GroupBy                            string // bandwidth: "vwlname" | "interface" | "" (interval)
 	Limit                              int
 	Offset                             int
@@ -443,6 +444,18 @@ func ConfigAuditListSQL(f Filter) string {
 	if f.User != "" {
 		where += " AND admin_user = ?"
 		args = append(args, f.User)
+	}
+	if f.UIChannel != "" {
+		where += " AND ui_channel = ?"
+		args = append(args, f.UIChannel)
+	}
+	if f.AdminIP != "" {
+		where += " AND admin_ip = ?"
+		args = append(args, f.AdminIP)
+	}
+	if f.CfgPath != "" {
+		where += " AND cfgpath = ?"
+		args = append(args, f.CfgPath)
 	}
 	return fmt.Sprintf(`SELECT ts, ingest_ts, devid, devname, vd, logid, admin_user, ui_raw, ui_channel,
 		admin_ip, is_system_event, action, cfgpath, cfgobj, cfgattr_raw, cfgattr_parse_ok,

@@ -30,7 +30,7 @@ func (p *Pool) ListSites(ctx context.Context) ([]Site, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Site
+	out := make([]Site, 0)
 	for rows.Next() {
 		s, err := scanSite(rows)
 		if err != nil {
@@ -113,7 +113,7 @@ func (p *Pool) ListHAGroups(ctx context.Context, siteID *int64) ([]HAGroup, erro
 		return nil, err
 	}
 	defer rows.Close()
-	var out []HAGroup
+	out := make([]HAGroup, 0)
 	for rows.Next() {
 		g, err := scanHAGroup(rows)
 		if err != nil {
@@ -168,7 +168,7 @@ func (p *Pool) ListDeviceMetadata(ctx context.Context) ([]DeviceMetadata, error)
 		return nil, err
 	}
 	defer rows.Close()
-	var out []DeviceMetadata
+	out := make([]DeviceMetadata, 0)
 	for rows.Next() {
 		d, err := scanDeviceMetadata(rows)
 		if err != nil {
@@ -230,7 +230,7 @@ func (p *Pool) ListInterfaceCapacities(ctx context.Context, wanOnly bool) ([]Int
 		return nil, err
 	}
 	defer rows.Close()
-	var out []InterfaceCapacity
+	out := make([]InterfaceCapacity, 0)
 	for rows.Next() {
 		c, err := scanInterfaceCapacity(rows)
 		if err != nil {

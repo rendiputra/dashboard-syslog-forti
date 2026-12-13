@@ -231,13 +231,9 @@ func (r *Receiver) handle(pkt *Packet) {
 	rec := syslog.GetRecord()
 	defer syslog.PutRecord(rec)
 
-	if err := syslog.Parse(pkt.data[:pkt.n], pkt.src, ingestTS, rec); err != nil {
+	if err := syslog.ParseWithOptions(pkt.data[:pkt.n], pkt.src, ingestTS, rec, syslog.ParseOptions{StoreRaw: r.cfg.StoreRawLog}); err != nil {
 		r.metrics.ParseErrors.Inc()
 		return
-	}
-	// STORE_RAW_LOG=false: hanya kosongkan raw_log, baris tetap ditulis (A1).
-	if !r.cfg.StoreRawLog {
-		rec.RawLog = ""
 	}
 
 	// Clock skew observability.

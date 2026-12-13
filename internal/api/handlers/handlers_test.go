@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -230,4 +231,37 @@ func TestCHFilterValidationNoConn(t *testing.T) {
 	now := time.Now().UTC()
 	err := chstate.ValidateRange(chstate.TableLogsRaw, chstate.Filter{From: now.Add(-31 * 24 * time.Hour), To: now})
 	assert.Error(t, err)
+}
+
+func TestEmptyAuditLogReturnsEmptyArray(t *testing.T) {
+	srv, _, _ := testServer(t)
+	token := login(t, srv, "admin1", "admin-pass-123")
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/audit-log", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	srv.Router().ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"data":[]`)
+	assert.NotContains(t, rec.Body.String(), `"data":null`)
+}
+
+func TestConfigAuditArgsMatchSQLAndAdminIPValidation(t *testing.T) {
+	from := time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC)
+	f := chstate.Filter{From: from, To: from.Add(time.Hour), DevID: "FG01", VD: "root",
+		User: "admin", UIChannel: "GUI", AdminIP: "10.10.1.50", CfgPath: "firewall.policy"}
+	q := chstate.ConfigAuditListSQL(f)
+	args := auditListArgs(f)
+	assert.Equal(t, len(args), strings.Count(q, "?"))
+	// admin_ip invalid / IPv6 ditolak parseFilter (400 di handler).
+	for _, bad := range []string{"2001:db8::1", "bukan-ip", "10.0.0.999"} {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/system/config-audit?from=2026-12-12T00:00:00Z&to=2026-12-12T01:00:00Z&admin_ip="+bad, nil)
+		_, err := parseFilter(req)
+		assert.Error(t, err, "admin_ip %q harus ditolak", bad)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/system/config-audit?from=2026-12-12T00:00:00Z&to=2026-12-12T01:00:00Z&admin_ip=10.10.1.50&ui_channel=GUI&cfgpath=firewall.policy", nil)
+	got, err := parseFilter(req)
+	require.NoError(t, err)
+	assert.Equal(t, "10.10.1.50", got.AdminIP)
+	assert.Equal(t, "GUI", got.UIChannel)
+	assert.Equal(t, "firewall.policy", got.CfgPath)
 }

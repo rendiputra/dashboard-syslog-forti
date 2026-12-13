@@ -38,7 +38,7 @@ func (p *Pool) ListAudit(ctx context.Context, limit int) ([]AuditRow, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []AuditRow
+	out := make([]AuditRow, 0)
 	for rows.Next() {
 		var r AuditRow
 		var targetType, targetID *string

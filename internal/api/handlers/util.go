@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -80,6 +81,16 @@ func parseFilter(r *http.Request) (chstate.Filter, error) {
 	if v := q.Get("offset"); v != "" {
 		n, _ := strconv.Atoi(v)
 		f.Offset = n
+	}
+	f.UIChannel = strings.TrimSpace(q.Get("ui_channel"))
+	f.CfgPath = strings.TrimSpace(q.Get("cfgpath"))
+	if v := strings.TrimSpace(q.Get("admin_ip")); v != "" {
+		// Kolom admin_ip bertipe IPv4: validasi ketat IPv4 (E6), IPv6/invalid -> 400.
+		addr, err := netip.ParseAddr(v)
+		if err != nil || !addr.Is4() {
+			return chstate.Filter{}, fmt.Errorf("parameter admin_ip harus IPv4 valid")
+		}
+		f.AdminIP = addr.String()
 	}
 	return f, nil
 }

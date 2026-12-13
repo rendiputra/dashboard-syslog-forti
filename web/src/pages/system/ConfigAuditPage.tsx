@@ -23,6 +23,9 @@ export function ConfigAuditPage() {
   const filters = useGlobalFilters();
   const [hideSystem, setHideSystem] = useState(true);
   const [adminUser, setAdminUser] = useState("");
+  const [uiChannel, setUiChannel] = useState("");
+  const [adminIp, setAdminIp] = useState("");
+  const [cfgpath, setCfgpath] = useState("");
   const [offset, setOffset] = useState(0);
   const [expanded, setExpanded] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState<ConfigAuditParams>({ hideSystem: true });
@@ -38,6 +41,9 @@ export function ConfigAuditPage() {
     setSubmitted({
       hideSystem,
       ...(adminUser.trim() ? { user: adminUser.trim() } : {}),
+      ...(uiChannel.trim() ? { uiChannel: uiChannel.trim() } : {}),
+      ...(adminIp.trim() ? { adminIp: adminIp.trim() } : {}),
+      ...(cfgpath.trim() ? { cfgpath: cfgpath.trim() } : {}),
     });
   }
 
@@ -69,12 +75,24 @@ export function ConfigAuditPage() {
           <Label htmlFor="cfg-admin">Admin</Label>
           <Input id="cfg-admin" value={adminUser} onChange={(e) => setAdminUser(e.target.value)} placeholder="mis. admin…" className="h-9 w-44" autoComplete="off" spellCheck={false} />
         </div>
+        <div className="space-y-1">
+          <Label htmlFor="cfg-channel">Kanal UI</Label>
+          <Input id="cfg-channel" value={uiChannel} onChange={(e) => setUiChannel(e.target.value)} placeholder="mis. GUI" className="h-9 w-36" autoComplete="off" spellCheck={false} />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="cfg-admin-ip">IP Admin</Label>
+          <Input id="cfg-admin-ip" value={adminIp} onChange={(e) => setAdminIp(e.target.value)} placeholder="mis. 10.10.1.50" className="h-9 w-36" autoComplete="off" spellCheck={false} inputMode="decimal" />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="cfg-cfgpath">Jalur Konfigurasi</Label>
+          <Input id="cfg-cfgpath" value={cfgpath} onChange={(e) => setCfgpath(e.target.value)} placeholder="mis. firewall.policy" className="h-9 w-44" autoComplete="off" spellCheck={false} />
+        </div>
         <Button type="submit" size="sm">
           <Search className="h-3.5 w-3.5" aria-hidden="true" />
           Terapkan
         </Button>
         <p className="text-xs text-muted-foreground">
-          Filter ui_channel/admin_ip/cfgpath belum tersedia sebagai parameter backend Fase 3; kolomnya tetap ditampilkan pada detail.
+          Filter kanal UI, IP admin (IPv4), dan jalur konfigurasi diterapkan sebagai parameter backend.
         </p>
       </form>
 

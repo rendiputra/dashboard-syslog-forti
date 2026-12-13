@@ -103,3 +103,25 @@ func TestFilterArgsAreBound(t *testing.T) {
 	}
 	assert.True(t, found, "devid berbahaya harus ter-binding sebagai arg")
 }
+
+func TestConfigAuditNewFiltersBoundAndNoFinal(t *testing.T) {
+	t.Parallel()
+	from := time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC)
+	f := Filter{From: from, To: from.Add(time.Hour), DevID: "FG01", VD: "root",
+		User: "admin", UIChannel: "GUI", AdminIP: "10.10.1.50", CfgPath: "firewall.policy", Limit: 10}
+	q := ConfigAuditListSQL(f)
+	assert.Contains(t, q, "ui_channel = ?")
+	assert.Contains(t, q, "admin_ip = ?")
+	assert.Contains(t, q, "cfgpath = ?")
+	assert.NotContains(t, strings.ToUpper(q), " FINAL")
+	// Nilai tidak boleh menjadi literal SQL (binding penuh).
+	for _, v := range []string{"'GUI'", "'10.10.1.50'", "'firewall.policy'", "'admin'"} {
+		assert.NotContains(t, q, v)
+	}
+	// Jumlah placeholder harus cocok dengan args handler (dibuktikan TestConfigAuditArgsMatchSQL di handlers).
+	assert.Equal(t, 8, strings.Count(q, "?"), "from,to,devid,vd,user,ui_channel,admin_ip,cfgpath")
+	// Nilai injeksi tidak pernah masuk teks SQL.
+	f2 := f
+	f2.CfgPath = "x' OR 1=1 --"
+	assert.NotContains(t, ConfigAuditListSQL(f2), "OR 1=1")
+}

@@ -35,7 +35,7 @@ func (p *Pool) ListAlertRules(ctx context.Context) ([]AlertRule, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []AlertRule
+	out := make([]AlertRule, 0)
 	for rows.Next() {
 		a, err := scanAlertRule(rows)
 		if err != nil {
