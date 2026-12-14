@@ -67,6 +67,22 @@ func TestEngineCorrectAggregations(t *testing.T) {
 	assert.Contains(t, PoliciesSQL(f), "FULL OUTER JOIN")
 }
 
+// TestEndpointTraceIncludesLastDay: day_bucket adalah kolom Date bulat, jadi
+// batas atas harus inklusif (<=). Dengan "< toDate(to)" hari terakhir jendela
+// (termasuk hari berjalan) selalu terpotong dan Lacak Endpoint tampak kosong
+// padahal data ada — terbukti di VM: "<" kosong, "<=" mengembalikan baris.
+func TestEndpointTraceIncludesLastDay(t *testing.T) {
+	t.Parallel()
+	from := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	f := Filter{From: from, To: from.Add(24 * time.Hour), SrcIP: "192.168.44.56", Limit: 10}
+	q := EndpointTraceSQL(f)
+	assert.Contains(t, q, "day_bucket >= toDate(?) AND day_bucket <= toDate(?)",
+		"batas akhir day_bucket harus inklusif agar hari terakhir tidak terpotong")
+	assert.NotContains(t, q, "day_bucket < toDate(?)")
+	// Jumlah placeholder tidak berubah: from,to tetap dua arg pertama handler.
+	assert.Equal(t, 3, strings.Count(q, "?"), "from,to,srcip")
+}
+
 func TestValidateRangeTTL(t *testing.T) {
 	t.Parallel()
 	now := time.Now().UTC()

@@ -275,7 +275,7 @@ func PoliciesSQL(f Filter) string {
 // EndpointTraceSQL: Aggregating -> min/max/sum Merge. MAC difilter via toFixedString binding.
 func EndpointTraceSQL(f Filter) string {
 	var args []any
-	where := "day_bucket >= toDate(?) AND day_bucket < toDate(?)"
+	where := "day_bucket >= toDate(?) AND day_bucket <= toDate(?)"
 	args = append(args, f.From, f.To)
 	if f.SrcIP != "" && validIP(f.SrcIP) {
 		where += " AND srcip = toIPv4(?)"
