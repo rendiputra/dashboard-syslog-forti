@@ -46,7 +46,8 @@ func ip4(a netip.Addr) net.IP {
 	if !a.IsValid() {
 		return net.IPv4zero
 	}
-	if a4 := a.As4(); a.Is4() {
+	if a.Is4() {
+		a4 := a.As4()
 		b := a4[:]
 		out := make(net.IP, 4)
 		copy(out, b[:])
