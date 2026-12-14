@@ -47,6 +47,15 @@ func TrafficClose(t time.Time, devid string) Payload {
 		header(t, devid, "FGT-01", "root")))}
 }
 
+// TrafficCloseNoIdentity mereproduksi bug Fase 6 lanjutan: endpoint tanpa
+// srcmac/mastersrcmac/user (device-identification mati / NAT tanpa auth).
+// IP ini muncul di Top Talkers tetapi TIDAK boleh hilang dari endpoint-trace.
+func TrafficCloseNoIdentity(t time.Time, devid string) Payload {
+	return Payload{"traffic-close-no-identity", []byte(fmt.Sprintf(
+		`%s logid="0000000013" type="traffic" subtype="forward" level="notice" action="accept" sessionid=999001 srcip=10.10.20.99 srcport=51000 srcintf="port1" dstip=1.1.1.1 dstport=443 dstintf="wan1" proto=6 policyid=10 policyname="Internet" service="HTTPS" duration=30 sentbyte=700 rcvdbyte=800 sentpkt=7 rcvdpkt=8 msg="close no identity"`,
+		header(t, devid, "FGT-01", "root")))}
+}
+
 func PerfStat(t time.Time, devid string) Payload {
 	return Payload{"perf-stat", []byte(fmt.Sprintf(
 		`%s logid="0100040704" type="event" subtype="system" level="information" action="accept" cpu=7 mem=42 disk=11 totalsession=12345 setuprate=777 conserve=0 msg="perf-stat"`,
@@ -113,6 +122,7 @@ func All(t time.Time, devid string) []Payload {
 		TrafficInterimZero(t, devid),
 		TrafficInterimDelta(t, devid),
 		TrafficClose(t, devid),
+		TrafficCloseNoIdentity(t, devid),
 		PerfStat(t, devid),
 		ConserveEnter(t, devid),
 		ConfigPolicy(t, devid),

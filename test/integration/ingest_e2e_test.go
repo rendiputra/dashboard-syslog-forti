@@ -91,11 +91,11 @@ func TestE2EIngestToClickHouse(t *testing.T) {
 	total := len(payloads)
 	eq("SELECT toString(count()) FROM fortigate_syslog.fgt_logs_raw", strconv.Itoa(total), "semua log valid masuk raw")
 
-	// Anti double-count: start(0) + interim-zero(0) + interim-delta(500) + close(1000) -> 1500.
-	eq("SELECT toString(sum(sent_bytes)) FROM fortigate_syslog.agg_traffic_bandwidth_1m", "1500", "bandwidth 1m anti double-count")
-	eq("SELECT toString(sum(rcvd_bytes)) FROM fortigate_syslog.agg_traffic_bandwidth_1m", "2600", "bandwidth 1m rcvd (2000 close + 600 interim-delta)")
-	eq("SELECT toString(sum(closed_cnt)) FROM fortigate_syslog.agg_traffic_bandwidth_1m", "1", "closed_cnt hanya close (bukan start/interim)")
-	eq("SELECT toString(sumMerge(sent_bytes)) FROM fortigate_syslog.agg_traffic_talkers_5m", "1500", "talkers AggregatingMergeTree")
+	// Anti double-count: start(0) + interim-zero(0) + interim-delta(500) + close(1000) + close-no-identity(700) -> 2200.
+	eq("SELECT toString(sum(sent_bytes)) FROM fortigate_syslog.agg_traffic_bandwidth_1m", "2200", "bandwidth 1m anti double-count")
+	eq("SELECT toString(sum(rcvd_bytes)) FROM fortigate_syslog.agg_traffic_bandwidth_1m", "3400", "bandwidth 1m rcvd (2000 close + 600 interim-delta + 800 no-identity)")
+	eq("SELECT toString(sum(closed_cnt)) FROM fortigate_syslog.agg_traffic_bandwidth_1m", "2", "closed_cnt hanya close + close-no-identity (bukan start/interim)")
+	eq("SELECT toString(sumMerge(sent_bytes)) FROM fortigate_syslog.agg_traffic_talkers_5m", "2200", "talkers AggregatingMergeTree")
 	eq("SELECT toString(count()) FROM system.tables WHERE database='fortigate_syslog' AND engine='MaterializedView'", "7", "7 MV terdaftar")
 
 	// Device health CPS dari setuprate.
@@ -116,7 +116,12 @@ func TestE2EIngestToClickHouse(t *testing.T) {
 	eq("SELECT toString(count()) FROM fortigate_syslog.fgt_vpn_auth_events", "1", "VPN terisi")
 	eq("SELECT toString(count()) FROM fortigate_syslog.fgt_sdwan_sla", "1", "SD-WAN terisi")
 
-	// dim_devices dedup: 13 log dari (FG01,root) -> tepat 1 baris.
+	// Regresi endpoint-trace: traffic tanpa MAC/user tetap masuk history IP.
+	eq("SELECT toString(count()) FROM fortigate_syslog.agg_ip_mac_user_history WHERE srcip = toIPv4('10.10.20.99')", "1", "endpoint tanpa identitas masuk agg_ip_mac_user_history")
+	eq("SELECT toString(sumMerge(closed_cnt)) FROM fortigate_syslog.agg_ip_mac_user_history WHERE srcip = toIPv4('10.10.20.99')", "1", "endpoint tanpa identitas terhitung sesi selesai")
+	eq("SELECT toString(sumMerge(total_bytes)) FROM fortigate_syslog.agg_ip_mac_user_history WHERE srcip = toIPv4('10.10.20.99')", "1500", "endpoint tanpa identitas terhitung volume")
+
+	// dim_devices dedup: semua templat dari (FG01,root) -> tepat 1 baris.
 	eq("SELECT toString(count()) FROM fortigate_syslog.dim_devices", "1", "dim_devices dedup per (devid,vd)")
 
 	// Metrik cfgattr error tercatat (malformed).

@@ -317,7 +317,38 @@ Urutan cek: listener `5142` benar-benar ingestor
 loopback. Pada macOS dev, jangan menyimpulkan kegagalan produksi dari
 forwarding UDP Docker Desktop.
 
-### 9.6 Restore PostgreSQL
+### 9.6 Endpoint tracing kosong padahal IP ada di Top Talkers
+
+MV `mv_ip_mac_user_history` (di `deploy/clickhouse/initdb/02_traffic_rollups.sql`)
+sempat memilah hanya traffic yang memiliki `srcmac`/`mastersrcmac`/`user`.
+Akibatnya endpoint tanpa identitas (mis. `device-identification` mati di
+interface LAN) terlihat di Top Talkers/Scan tetapi tidak pernah masuk
+Lacak Endpoint. Perbaikan: MV kini menerima semua traffic ber-`srcip` valid.
+
+Setelah upgrade DDL, MV hanya memproses baris baru. Untuk mengisi ulang
+history dari `fgt_logs_raw` yang masih dalam retensi (30 hari), jalankan
+backfill berikut sebagai `fgt_admin` (aman dijalankan ulang; agregat
+AggregatingMergeTree digabung saat merge):
+
+```sql
+INSERT INTO agg_ip_mac_user_history
+SELECT toDate(ts), devid, vd, srcintf, srcip, mastersrcmac, srcmac,
+       user, unauthuser, srcname, osname, devtype, hw_vendor,
+       minState(toDateTime(ts)), maxState(toDateTime(ts)),
+       sumState(toUInt64(logid NOT IN ('0000000015', '0000000020'))),
+       sumState(eff_sentbyte + eff_rcvdbyte)
+FROM fgt_logs_raw
+WHERE type = 'traffic' AND srcip != toIPv4('0.0.0.0')
+GROUP BY toDate(ts), devid, vd, srcintf, srcip, mastersrcmac, srcmac,
+         user, unauthuser, srcname, osname, devtype, hw_vendor;
+```
+
+Catatan: backfill dapat menggandakan agregat untuk baris yang sudah masuk
+melalui MV baru bila dijalankan setelah MV aktif pada rentang yang sama;
+jalankan sekali segera setelah upgrade, atau kosongkan tabelnya lebih dulu
+(`TRUNCATE TABLE agg_ip_mac_user_history`) bila ingin hasil bersih.
+
+### 9.7 Restore PostgreSQL
 
 Lihat [§8](#8-backup--restore-postgresql). Setelah restore, verifikasi login
 admin, daftar Site/ISP, dan alert rules tetap utuh sebelum membuka kembali
