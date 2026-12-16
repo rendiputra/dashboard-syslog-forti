@@ -62,6 +62,17 @@ func TestTemplateSemantics(t *testing.T) {
 	assert.Equal(t, "example.com", rec.DHost)
 	syslog.PutRecord(rec)
 
+	// close tanpa identitas (tanpa srcmac/user) -> tetap traffic valid untuk endpoint tracing
+	rec = parsePayload(t, TrafficCloseNoIdentity(baseTime, "FG01"))
+	assert.Equal(t, "0000000013", rec.LogID)
+	assert.Equal(t, "10.10.20.99", rec.SrcIP.String())
+	assert.Equal(t, [17]byte{}, rec.SrcMAC)
+	assert.Equal(t, [17]byte{}, rec.MasterSrcMAC)
+	assert.Empty(t, rec.User)
+	assert.Empty(t, rec.UnauthUser)
+	assert.Equal(t, uint64(700), rec.EffSentByte)
+	syslog.PutRecord(rec)
+
 	// perf-stat -> setup_rate_cps
 	rec = parsePayload(t, PerfStat(baseTime, "FG01"))
 	assert.Equal(t, "0100040704", rec.LogID)

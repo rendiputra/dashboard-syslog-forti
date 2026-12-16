@@ -522,8 +522,10 @@ SELECT
     sumState(toUInt64(logid NOT IN ('0000000015', '0000000020'))) AS closed_cnt,
     sumState(eff_sentbyte + eff_rcvdbyte)                         AS total_bytes
 FROM fgt_logs_raw
+-- Semua traffic ber-srcip valid masuk history endpoint, termasuk tanpa
+-- srcmac/mastersrcmac/user (device-identification mati / NAT tanpa auth).
 WHERE type = 'traffic'
-  AND (srcmac != toFixedString('', 17) OR mastersrcmac != toFixedString('', 17) OR user != '' OR unauthuser != '')
+  AND srcip != toIPv4('0.0.0.0')
 GROUP BY
     day_bucket, devid, vd, srcintf, srcip,
     mastersrcmac, srcmac, user, unauthuser,
