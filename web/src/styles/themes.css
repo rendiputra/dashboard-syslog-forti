@@ -1,0 +1,173 @@
+/*
+ * Boardroom Light (:root) and NOC Dark (.dark) semantic colors.
+ * Every foreground/background pair is verified by scripts/check-contrast.mjs
+ * and src/styles/tokens.contrast.test.ts (WCAG 2.1 AA: text >= 4.5:1,
+ * UI/borders/focus/chart >= 3.0:1). Keep values concrete (no var aliases) so
+ * the contrast gate and the ECharts theme fallback parser read exact colors.
+ */
+
+/* Boardroom Light */
+:root {
+  --surface-page: #f8fafc;
+  --surface-card: #ffffff;
+  --surface-popover: #ffffff;
+  --surface-dialog: #ffffff;
+  --overlay-scrim: rgba(15, 23, 42, 0.56);
+
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+
+  --primary: #1d4ed8;
+  --primary-foreground: #ffffff;
+  --primary-hover: #1e40af;
+  --brand: #1d4ed8;
+  --brand-foreground: #ffffff;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #1e293b;
+  --secondary-hover: #e2e8f0;
+  --muted: #f1f5f9;
+  --muted-foreground: #475569;
+  --accent: #e2e8f0;
+  --accent-foreground: #0f172a;
+  --accent-hover: #cbd5e1;
+  --destructive: #b91c1c;
+  --destructive-foreground: #ffffff;
+  --destructive-hover: #991b1b;
+
+  --border: #64748b;
+  --input: #64748b;
+  --ring: #2563eb;
+
+  --success-fg: #166534;
+  --success-bg: #dcfce7;
+  --success-border: #15803d;
+  --warning-fg: #854d0e;
+  --warning-bg: #fef3c7;
+  --warning-border: #a16207;
+  --danger-fg: #991b1b;
+  --danger-bg: #fee2e2;
+  --danger-border: #b91c1c;
+  --info-fg: #1e40af;
+  --info-bg: #dbeafe;
+  --info-border: #1d4ed8;
+
+  --severity-critical-fg: #7e22ce;
+  --severity-critical-bg: #f3e8ff;
+  --severity-critical-border: #7e22ce;
+  --severity-high-fg: #9a3412;
+  --severity-high-bg: #ffedd5;
+  --severity-high-border: #c2410c;
+  --severity-medium-fg: #854d0e;
+  --severity-medium-bg: #fef3c7;
+  --severity-medium-border: #a16207;
+  --severity-low-fg: #1e40af;
+  --severity-low-bg: #dbeafe;
+  --severity-low-border: #1d4ed8;
+  --severity-info-fg: #155e75;
+  --severity-info-bg: #cffafe;
+  --severity-info-border: #0e7490;
+
+  --diff-removed-bg: #fee2e2;
+  --diff-removed-fg: #991b1b;
+  --diff-added-bg: #dcfce7;
+  --diff-added-fg: #166534;
+
+  /* Colorblind-aware 8-color categorical palette (>=3:1 on both card surfaces). */
+  --chart-1: #3478bd;
+  --chart-2: #c05621;
+  --chart-3: #2a8cb8;
+  --chart-4: #0f8f7e;
+  --chart-5: #9c8219;
+  --chart-6: #a855b0;
+  --chart-7: #c05070;
+  --chart-8: #8f6f52;
+
+  color-scheme: light;
+}
+
+/* NOC Dark */
+.dark {
+  --surface-page: #0f172a;
+  --surface-card: #1e293b;
+  --surface-popover: #1e293b;
+  --surface-dialog: #1e293b;
+  --overlay-scrim: rgba(2, 6, 23, 0.72);
+
+  --background: #0f172a;
+  --foreground: #f8fafc;
+  --card: #1e293b;
+  --card-foreground: #f8fafc;
+  --popover: #1e293b;
+  --popover-foreground: #f8fafc;
+
+  --primary: #60a5fa;
+  --primary-foreground: #0f172a;
+  --primary-hover: #93c5fd;
+  --brand: #60a5fa;
+  --brand-foreground: #0f172a;
+  --secondary: #334155;
+  --secondary-foreground: #f8fafc;
+  --secondary-hover: #475569;
+  --muted: #334155;
+  --muted-foreground: #cbd5e1;
+  --accent: #334155;
+  --accent-foreground: #f8fafc;
+  --accent-hover: #475569;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --destructive-hover: #b91c1c;
+
+  --border: #8493a8;
+  --input: #8493a8;
+  --ring: #60a5fa;
+
+  --success-fg: #86efac;
+  --success-bg: #052e16;
+  --success-border: #22c55e;
+  --warning-fg: #fde047;
+  --warning-bg: #422006;
+  --warning-border: #eab308;
+  --danger-fg: #fca5a5;
+  --danger-bg: #450a0a;
+  --danger-border: #ef4444;
+  --info-fg: #93c5fd;
+  --info-bg: #172554;
+  --info-border: #60a5fa;
+
+  --severity-critical-fg: #d8b4fe;
+  --severity-critical-bg: #3b0764;
+  --severity-critical-border: #c084fc;
+  --severity-high-fg: #fdba74;
+  --severity-high-bg: #431407;
+  --severity-high-border: #fb923c;
+  --severity-medium-fg: #fde047;
+  --severity-medium-bg: #422006;
+  --severity-medium-border: #eab308;
+  --severity-low-fg: #93c5fd;
+  --severity-low-bg: #172554;
+  --severity-low-border: #60a5fa;
+  --severity-info-fg: #67e8f9;
+  --severity-info-bg: #083344;
+  --severity-info-border: #22d3ee;
+
+  --diff-removed-bg: #450a0a;
+  --diff-removed-fg: #fca5a5;
+  --diff-added-bg: #052e16;
+  --diff-added-fg: #86efac;
+
+  /* Same 8-color categorical palette; validated >=3:1 on Light #ffffff and Dark #1e293b cards. */
+  --chart-1: #3478bd;
+  --chart-2: #c05621;
+  --chart-3: #2a8cb8;
+  --chart-4: #0f8f7e;
+  --chart-5: #9c8219;
+  --chart-6: #a855b0;
+  --chart-7: #c05070;
+  --chart-8: #8f6f52;
+
+  color-scheme: dark;
+}

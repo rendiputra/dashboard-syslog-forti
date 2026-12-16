@@ -132,3 +132,17 @@ Sebelum menyatakan sebuah task selesai, agent WAJIB memastikan:
    - File yang dibuat/diubah.
    - Hasil eksekusi test/validasi (`go test`, build, lint).
    - Catatan penting atau potensi risiko untuk fase berikutnya.
+
+---
+
+## UI Design System Rules
+
+- Follow `docs/ui/design-system.md` as the single source of truth for UI tokens, typography, spacing, contrast, interactive states, copy, and ECharts theming.
+- Consume semantic Tailwind/theme tokens (`bg-card`, `text-foreground`, `border-border`, `--success-*`, etc.); never hardcode hex/rgb/hsl colors, named Tailwind palette colors (`red-*`, `emerald-*`, `amber-*`, `black/*`, `text-white`), or arbitrary Tailwind values in components.
+- Keep assets 100% self-hosted (`@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono`; no CDN URLs). Inter is the UI sans; JetBrains Mono is for forensic/data text.
+- Use `buildEChartsTheme(mode)` and the 8-color categorical palette from `web/src/lib/charts/theme.ts`; never pass `var(--...)` strings into ECharts canvas options.
+- Respect WCAG 2.1 AA: normal text >= 4.5:1; large text/UI/borders/focus/icons/chart series >= 3.0:1; 2px focus ring + 2px offset; 44x44px effective touch targets (see exception policy); 12px text floor.
+- Use skeleton loading for regions, inline spinners only inside buttons, real last-updated timestamps, friendly error guidance (never raw error codes as headlines), sentence-case English copy, and the locked glossary (CPS = `setup_rate_cps` only; bandwidth = syslog-based Traffic Volume Accounting, never wire-rate).
+- Run `npm --prefix web run lint`, `check:contrast`, `check:tokens`, `typecheck`, `test`, and `build` before completing UI work. The `check:tokens` baseline is legacy-only and must shrink to zero by Phase 6.
+- Do not add gradients, glassmorphism, neon glows, decorative animations, emoji in UI, inline `style={{}}` except CSS custom-property passing, or clickable `div`/`span`.
+- Keep the frozen auth, 15 routes, API/DTOs, and `useGlobalFilters()` 7 URL parameters unchanged unless a later phase explicitly approves a change.

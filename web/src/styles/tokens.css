@@ -1,0 +1,245 @@
+/*
+ * Design tokens: spacing, typography, radii, elevation, motion, and Tailwind v4
+ * theme mappings. Color values live in themes.css; component code must consume
+ * semantic tokens/classes from this file and never raw palette values.
+ */
+
+@theme {
+  /* 4px base unit; explicit allowed scale: 0, 4, 8, 12, 16, 24, 32, 48, 64, 96 */
+  --spacing: 4px;
+  --spacing-0: 0px;
+  --spacing-1: 4px;
+  --spacing-2: 8px;
+  --spacing-3: 12px;
+  --spacing-4: 16px;
+  --spacing-6: 24px;
+  --spacing-8: 32px;
+  --spacing-12: 48px;
+  --spacing-16: 64px;
+  --spacing-24: 96px;
+
+  /* Typography scale: 12px meta floor; 14px dense; 16px body; 24px page title; 30–36px KPI */
+  --text-xs: 12px;
+  --text-xs--line-height: 1.5;
+  --text-sm: 14px;
+  --text-sm--line-height: 1.5;
+  --text-base: 16px;
+  --text-base--line-height: 1.5;
+  --text-lg: 18px;
+  --text-lg--line-height: 1.5;
+  --text-xl: 20px;
+  --text-xl--line-height: 1.25;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 1.25;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 1.25;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 1.25;
+
+  /* Weights are limited to 400 / 500 / 600; bold maps to semibold (600). */
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 600;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 9999px;
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@theme inline {
+  /* shadcn/ui color compatibility */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-hover: var(--accent-hover);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-overlay-scrim: var(--overlay-scrim);
+
+  /* Surfaces */
+  --color-surface-page: var(--surface-page);
+  --color-surface-card: var(--surface-card);
+  --color-surface-popover: var(--surface-popover);
+  --color-surface-dialog: var(--surface-dialog);
+
+  /* Semantic status roles */
+  --color-success-fg: var(--success-fg);
+  --color-success-bg: var(--success-bg);
+  --color-success-border: var(--success-border);
+  --color-warning-fg: var(--warning-fg);
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-border: var(--warning-border);
+  --color-danger-fg: var(--danger-fg);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-border: var(--danger-border);
+  --color-info-fg: var(--info-fg);
+  --color-info-bg: var(--info-bg);
+  --color-info-border: var(--info-border);
+
+  /* UTM severity scale */
+  --color-severity-critical-fg: var(--severity-critical-fg);
+  --color-severity-critical-bg: var(--severity-critical-bg);
+  --color-severity-critical-border: var(--severity-critical-border);
+  --color-severity-high-fg: var(--severity-high-fg);
+  --color-severity-high-bg: var(--severity-high-bg);
+  --color-severity-high-border: var(--severity-high-border);
+  --color-severity-medium-fg: var(--severity-medium-fg);
+  --color-severity-medium-bg: var(--severity-medium-bg);
+  --color-severity-medium-border: var(--severity-medium-border);
+  --color-severity-low-fg: var(--severity-low-fg);
+  --color-severity-low-bg: var(--severity-low-bg);
+  --color-severity-low-border: var(--severity-low-border);
+  --color-severity-info-fg: var(--severity-info-fg);
+  --color-severity-info-bg: var(--severity-info-bg);
+  --color-severity-info-border: var(--severity-info-border);
+
+  /* Diff and chart tokens */
+  --color-diff-removed-bg: var(--diff-removed-bg);
+  --color-diff-removed-fg: var(--diff-removed-fg);
+  --color-diff-added-bg: var(--diff-added-bg);
+  --color-diff-added-fg: var(--diff-added-fg);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-7: var(--chart-7);
+  --color-chart-8: var(--chart-8);
+}
+
+:root {
+  /* Layout gutters and semantic spacing */
+  --space-control-pad: 12px;
+  --space-card-pad: 24px;
+  --space-item-gap: 8px;
+  --space-section-gap: 24px;
+  --space-gutter-mobile: 16px;
+  --space-gutter-tablet: 24px;
+  --space-gutter-desktop: 32px;
+
+  /* Touch and focus standards */
+  --size-touch-target: 44px; /* 2.75rem at 16px root */
+  --gap-touch-min: 8px;
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+
+  /* Typography roles */
+  --font-size-meta: 12px;
+  --font-size-dense: 14px;
+  --font-size-body: 16px;
+  --font-size-lg: 18px;
+  --font-size-xl: 20px;
+  --font-size-page-title: 24px;
+  --font-size-kpi-min: 30px;
+  --font-size-kpi-max: 36px;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --line-height-body: 1.5;
+  --line-height-heading: 1.25;
+
+  /* Elevation levels 0–3 */
+  --elevation-0: none;
+  --elevation-1: 0 1px 2px rgba(15, 23, 42, 0.08);
+  --elevation-2: 0 4px 12px rgba(15, 23, 42, 0.1);
+  --elevation-3: 0 16px 32px rgba(15, 23, 42, 0.18);
+
+  /* Motion */
+  --duration-fast: 150ms;
+  --duration-normal: 200ms;
+  --disabled-opacity: 0.5;
+}
+
+.dark {
+  --elevation-0: none;
+  --elevation-1: none;
+  --elevation-2: 0 0 0 1px var(--border);
+  --elevation-3: 0 0 0 1px var(--border), 0 12px 32px rgba(2, 6, 23, 0.45);
+}
+
+@layer components {
+  .type-page-title {
+    font-family: var(--font-sans);
+    font-size: var(--font-size-page-title);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--line-height-heading);
+    letter-spacing: -0.01em;
+    color: var(--foreground);
+  }
+
+  .type-section-title {
+    font-family: var(--font-sans);
+    font-size: var(--font-size-xl);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--line-height-heading);
+    color: var(--foreground);
+  }
+
+  .type-card-title {
+    font-family: var(--font-sans);
+    font-size: var(--font-size-lg);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--line-height-heading);
+    color: var(--foreground);
+  }
+
+  .type-body {
+    font-family: var(--font-sans);
+    font-size: var(--font-size-body);
+    font-weight: var(--font-weight-regular);
+    line-height: var(--line-height-body);
+    color: var(--foreground);
+  }
+
+  .type-caption {
+    font-family: var(--font-sans);
+    font-size: var(--font-size-meta);
+    font-weight: var(--font-weight-regular);
+    line-height: var(--line-height-body);
+    color: var(--muted-foreground);
+  }
+
+  .type-kpi-value {
+    font-family: var(--font-sans);
+    font-size: var(--font-size-kpi-max);
+    font-weight: var(--font-weight-semibold);
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--foreground);
+  }
+
+  .type-mono-data {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-dense);
+    font-weight: var(--font-weight-regular);
+    line-height: var(--line-height-body);
+    font-variant-numeric: tabular-nums;
+  }
+}
