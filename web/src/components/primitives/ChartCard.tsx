@@ -1,74 +1,159 @@
-import type { ReactNode } from "react";
-import { AlertTriangle, Inbox, RotateCw } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useState, type ReactNode } from "react";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { EmptyState } from "@/components/feedback/EmptyState";
+import { ErrorState } from "@/components/feedback/ErrorState";
+import { SkeletonChart } from "@/components/feedback/SkeletonChart";
 import { cn } from "@/lib/utils";
 
-interface ChartCardProps {
+export interface ChartTableColumn {
+  key: string;
+  label: string;
+  align?: "left" | "right";
+  render?: (row: Record<string, ReactNode>) => ReactNode;
+}
+
+export interface ChartTableData {
+  columns: ChartTableColumn[];
+  rows: Array<Record<string, ReactNode>>;
+  caption?: string;
+}
+
+export interface ChartCardProps {
   title: string;
   description?: string;
+  summary?: string;
+  info?: ReactNode;
   isLoading?: boolean;
   isError?: boolean;
+  error?: unknown;
+  errorCode?: string;
   errorMessage?: string;
   isEmpty?: boolean;
   emptyMessage?: string;
+  emptyActionLabel?: string;
+  onEmptyAction?: () => void;
   onRetry?: () => void;
   action?: ReactNode;
+  tableFallback?: ReactNode;
+  tableData?: ChartTableData;
+  tableCaption?: string;
   children: ReactNode;
   className?: string;
 }
 
-/**
- * Kartu grafik standar: skeleton saat loading, empty-state, dan error
- * (termasuk clickhouse_limit/timeout) dengan tombol Coba lagi.
- */
+function ChartDataTable({ data, caption }: { data: ChartTableData; caption: string }) {
+  return (
+    <Table aria-label={caption}>
+      <TableCaption className="sr-only">{caption}</TableCaption>
+      <TableHeader>
+        <TableRow>
+          {data.columns.map((column) => (
+            <TableHead key={column.key} className={column.align === "right" ? "text-right" : "text-left"}>
+              {column.label}
+            </TableHead>
+          ))}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {data.rows.map((row, rowIndex) => (
+          <TableRow key={rowIndex}>
+            {data.columns.map((column) => (
+              <TableCell key={column.key} className={column.align === "right" ? "text-right tabular-nums" : "text-left"}>
+                {column.render ? column.render(row) : row[column.key]}
+              </TableCell>
+            ))}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
 export function ChartCard({
   title,
   description,
+  summary,
+  info,
   isLoading,
   isError,
+  error,
+  errorCode,
   errorMessage,
   isEmpty,
-  emptyMessage = "Tidak ada data pada rentang dan filter terpilih.",
+  emptyMessage = "No data for the selected range and filters.",
+  emptyActionLabel,
+  onEmptyAction,
   onRetry,
   action,
+  tableFallback,
+  tableData,
+  tableCaption,
   children,
   className,
 }: ChartCardProps) {
+  const [showTable, setShowTable] = useState(false);
+  const hasTable = Boolean(tableFallback || tableData);
+
+  if (isLoading) return <SkeletonChart className={className} />;
+
   return (
     <Card className={cn(className)}>
-      <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
-        <div className="min-w-0">
-          <CardTitle className="text-base">{title}</CardTitle>
+      <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0 pb-2">
+        <div className="min-w-0 space-y-1">
+          <h2 className="type-card-title">{title}</h2>
           {description ? <CardDescription>{description}</CardDescription> : null}
+          {summary && summary !== description ? (
+            <p className="text-xs text-muted-foreground text-pretty">{summary}</p>
+          ) : null}
         </div>
-        {action}
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          {info}
+          {action}
+          {hasTable && !isError && !isEmpty ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-pressed={showTable}
+              onClick={() => setShowTable((previous) => !previous)}
+            >
+              {showTable ? "View as chart" : "View as table"}
+            </Button>
+          ) : null}
+        </div>
       </CardHeader>
       <CardContent>
-        {isLoading ? (
-          <div className="space-y-3" aria-busy="true" aria-label="Memuat data…">
-            <Skeleton className="h-4 w-1/3" />
-            <Skeleton className="h-48 w-full" />
-            <Skeleton className="h-4 w-1/2" />
-          </div>
-        ) : isError ? (
-          <div className="flex flex-col items-center gap-3 py-10 text-center" role="alert">
-            <AlertTriangle className="h-8 w-8 text-destructive" aria-hidden="true" />
-            <p className="max-w-md text-sm text-muted-foreground text-pretty">
-              {errorMessage ?? "Gagal memuat data. Coba lagi beberapa saat."}
-            </p>
-            {onRetry ? (
-              <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-                <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-                Coba lagi
-              </Button>
-            ) : null}
-          </div>
+        {isError ? (
+          <ErrorState
+            error={error}
+            errorCode={errorCode}
+            errorMessage={errorMessage}
+            onRetry={onRetry}
+          />
         ) : isEmpty ? (
-          <div className="flex flex-col items-center gap-3 py-10 text-center">
-            <Inbox className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
-            <p className="max-w-md text-sm text-muted-foreground text-pretty">{emptyMessage}</p>
+          <EmptyState
+            description={emptyMessage}
+            actionLabel={emptyActionLabel}
+            onAction={onEmptyAction}
+          />
+        ) : showTable && hasTable ? (
+          <div className="overflow-x-auto">
+            {tableFallback ?? (tableData ? (
+              <ChartDataTable
+                data={tableData}
+                caption={tableCaption ?? `${title} data table`}
+              />
+            ) : null)}
           </div>
         ) : (
           children

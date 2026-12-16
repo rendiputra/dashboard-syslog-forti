@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import * as echarts from "echarts/core";
 import { useTheme } from "@/providers/ThemeProvider";
 import { registerBaseCharts, registerGeoMapCharts, registerSankeyChart } from "@/components/charts/echartsSetup";
+import { buildEChartsTheme } from "@/lib/charts/theme";
 import { cn } from "@/lib/utils";
 
 export type ChartKind = "base" | "sankey" | "geo";
@@ -10,17 +11,23 @@ interface ChartContainerProps {
   option: Record<string, unknown>;
   height?: number;
   className?: string;
-  /** Label aksesibel untuk grafik (canvas tidak terbaca screen-reader). */
+  /** Accessible label for the chart (canvas is not readable by screen readers). */
   ariaLabel?: string;
-  /** Jenis registrasi ECharts yang dibutuhkan halaman ini (default base). */
+  /** Which ECharts registrations this chart needs (default base). */
   kind?: ChartKind;
 }
 
 /**
- * Wrapper ECharts responsif (ResizeObserver) + tema mengikuti ThemeProvider.
- * Registrasi modular dipanggil sesuai `kind` agar Sankey/Map tidak masuk chunk awal.
+ * Responsive ECharts wrapper (ResizeObserver) with token-backed Light/Dark theme.
+ * Height is passed as a CSS custom property and resolved by the .chart-frame rule.
  */
-export function ChartContainer({ option, height = 280, className, ariaLabel, kind = "base" }: ChartContainerProps) {
+export function ChartContainer({
+  option,
+  height = 280,
+  className,
+  ariaLabel,
+  kind = "base",
+}: ChartContainerProps) {
   const ref = useRef<HTMLDivElement>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
   const { theme } = useTheme();
@@ -36,7 +43,8 @@ export function ChartContainer({ option, height = 280, className, ariaLabel, kin
       else registerBaseCharts();
       if (cancelled || !ref.current) return;
 
-      chart = echarts.init(ref.current, theme === "noc-dark" ? "dark" : undefined, { renderer: "canvas" });
+      const themeMode = theme === "noc-dark" ? "dark" : "light";
+      chart = echarts.init(ref.current, buildEChartsTheme(themeMode), { renderer: "canvas" });
       chartRef.current = chart;
       chart.setOption(option);
       ro = new ResizeObserver(() => chart?.resize());
@@ -49,7 +57,7 @@ export function ChartContainer({ option, height = 280, className, ariaLabel, kin
       chart?.dispose();
       if (chartRef.current === chart) chartRef.current = null;
     };
-    // Option & tema memicu render ulang; ResizeObserver menangani ukuran.
+    // Option updates are handled by the effect below; chart re-init is theme/kind driven.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [theme, kind]);
 
@@ -61,9 +69,9 @@ export function ChartContainer({ option, height = 280, className, ariaLabel, kin
     <div
       ref={ref}
       role="img"
-      aria-label={ariaLabel ?? "Grafik data"}
-      className={cn("w-full", className)}
-      style={{ height }}
+      aria-label={ariaLabel ?? "Data chart"}
+      className={cn("chart-frame w-full", className)}
+      style={{ "--chart-height": `${height}px` } as CSSProperties}
     />
   );
 }

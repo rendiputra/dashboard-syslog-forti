@@ -28,16 +28,7 @@ const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".css"]);
  */
 const LEGACY_BASELINE = {
   "src/components/charts/WorldChoropleth.tsx": { inlineStyle: 1 },
-  "src/components/crud/ConfirmDialog.tsx": { palette: 1 },
-  "src/components/crud/MegaDialog.tsx": { arbitrary: 1, palette: 1 },
   "src/components/layout/AppShell.tsx": { arbitrary: 1 },
-  "src/components/primitives/ChartContainer.tsx": { inlineStyle: 1 },
-  "src/components/primitives/CopyableMono.tsx": { palette: 1 },
-  "src/components/primitives/KpiCard.tsx": { palette: 3 },
-  "src/components/ui/badge.tsx": { palette: 1 },
-  "src/components/ui/button.tsx": { arbitrary: 3, palette: 1 },
-  "src/components/ui/dropdown-menu.tsx": { arbitrary: 5 },
-  "src/components/ui/select.tsx": { arbitrary: 4 },
   "src/pages/security/SecurityPage.tsx": { palette: 5 },
   "src/pages/system/ConfigAuditPage.tsx": { palette: 8 },
 };

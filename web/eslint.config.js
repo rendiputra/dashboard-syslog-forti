@@ -22,10 +22,12 @@ const localUiPlugin = {
       },
       create(context) {
         function isCssVariableObject(expression) {
-          if (!expression || expression.type !== "ObjectExpression" || expression.properties.length === 0) {
+          let candidate = expression;
+          if (candidate?.type === "TSAsExpression") candidate = candidate.expression;
+          if (!candidate || candidate.type !== "ObjectExpression" || candidate.properties.length === 0) {
             return false;
           }
-          return expression.properties.every((property) => {
+          return candidate.properties.every((property) => {
             if (property.type !== "Property" || property.computed) return false;
             if (property.key.type === "Identifier") return property.key.name.startsWith("--");
             if (property.key.type === "Literal") {
@@ -97,12 +99,9 @@ export default tseslint.config(
    * These are non-a11y rules; no jsx-a11y rule is disabled anywhere.
    */
   {
-    files: [
-      "src/components/primitives/ChartContainer.tsx",
-      "src/components/charts/WorldChoropleth.tsx",
-    ],
+    files: ["src/components/charts/WorldChoropleth.tsx"],
     rules: {
-      // Phase 0 P2-2 inline height styles; remove in Phases 2 and 5.
+      // Phase 0 P2-2 inline height style; remove in Phase 5/6.
       "local/no-inline-style": "off",
     },
   },

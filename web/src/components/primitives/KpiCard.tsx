@@ -1,46 +1,59 @@
 import type { ReactNode } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { SkeletonKpi } from "@/components/feedback/SkeletonKpi";
+import { StatusBadge, type StatusBadgeStatus } from "@/components/primitives/StatusBadge";
 import { cn } from "@/lib/utils";
 
-export type KpiStatus = "ok" | "warning" | "critical" | "neutral";
+export type KpiStatus = "ok" | "warning" | "critical" | "danger" | "info" | "neutral";
 
-const statusVariant: Record<KpiStatus, "default" | "secondary" | "destructive" | "outline"> = {
-  ok: "secondary",
-  warning: "outline",
-  critical: "destructive",
-  neutral: "outline",
-};
+function toStatusBadgeStatus(status: KpiStatus): StatusBadgeStatus {
+  return status === "critical" ? "danger" : status;
+}
 
-interface KpiCardProps {
+export interface KpiCardProps {
   title: string;
-  /** Nilai utama yang sudah diformat pemanggil (tabular-nums diterapkan). */
+  /** Main value already formatted by the caller (tabular-nums is applied here). */
   value: ReactNode;
-  /** Teks penjelasan singkat di bawah nilai (metodologi/status). */
   description?: string;
   status?: KpiStatus;
   statusLabel?: string;
   icon?: ReactNode;
+  trend?: ReactNode;
+  isLoading?: boolean;
+  className?: string;
 }
 
-/** Kartu KPI ramah bisnis: judul jelas, angka tabular, badge status, subteks. */
-export function KpiCard({ title, value, description, status = "neutral", statusLabel, icon }: KpiCardProps) {
+/** Business-friendly KPI card: clear title, tabular value, optional status badge and caption. */
+export function KpiCard({
+  title,
+  value,
+  description,
+  status = "neutral",
+  statusLabel,
+  icon,
+  trend,
+  isLoading = false,
+  className,
+}: KpiCardProps) {
+  if (isLoading) return <SkeletonKpi className={className} />;
+
   return (
-    <Card>
+    <Card className={cn(className)}>
       <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
         <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
         {icon ? <span aria-hidden="true">{icon}</span> : null}
       </CardHeader>
       <CardContent>
         <div className="flex flex-wrap items-end gap-2">
-          <span className="text-2xl font-bold tabular-nums tracking-tight">{value}</span>
+          <span className="type-kpi-value">{value}</span>
           {statusLabel ? (
-            <Badge variant={statusVariant[status]} className={cn(status === "ok" && "border-emerald-600/40 text-emerald-700 dark:text-emerald-300")}>
-              {statusLabel}
-            </Badge>
+            <StatusBadge status={toStatusBadgeStatus(status)} label={statusLabel} />
           ) : null}
         </div>
-        {description ? <p className="mt-1 text-xs text-muted-foreground text-pretty">{description}</p> : null}
+        {trend ? <div className="mt-2 text-xs text-muted-foreground">{trend}</div> : null}
+        {description ? (
+          <p className="mt-1 text-xs text-muted-foreground text-pretty">{description}</p>
+        ) : null}
       </CardContent>
     </Card>
   );

@@ -2,19 +2,18 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface PaginationBarProps {
-  /** Jumlah baris yang dikembalikan halaman ini dari backend. */
+  /** Number of rows returned for this page from the backend. */
   rowsReturned: number;
-  /** Limit yang diminta (backend tidak mengirim total). */
+  /** Requested limit (backend does not send a total). */
   limit: number;
-  /** Offset saat ini. */
+  /** Current offset. */
   offset: number;
   onOffsetChange: (offset: number) => void;
 }
 
 /**
- * Pagination Next aktif hanya bila rowsReturned === limit (penegasan D7):
- * backend tidak mengirim total, jadi halaman berikutnya hanya mungkin
- * bila halaman ini penuh. Sebelumnya aktif bila offset > 0.
+ * Next is enabled only when rowsReturned === limit because the backend does not
+ * return a total; Previous is enabled whenever offset > 0.
  */
 export function PaginationBar({ rowsReturned, limit, offset, onOffsetChange }: PaginationBarProps) {
   const canNext = rowsReturned === limit && limit > 0;
@@ -23,7 +22,7 @@ export function PaginationBar({ rowsReturned, limit, offset, onOffsetChange }: P
   return (
     <div className="flex items-center justify-between gap-3">
       <p className="text-xs text-muted-foreground tabular-nums" aria-live="polite">
-        Halaman {page} · {rowsReturned} baris (limit {limit})
+        Page {page} · {rowsReturned} rows (limit {limit})
       </p>
       <div className="flex gap-2">
         <Button
@@ -32,10 +31,10 @@ export function PaginationBar({ rowsReturned, limit, offset, onOffsetChange }: P
           size="sm"
           disabled={!canPrev}
           onClick={() => onOffsetChange(Math.max(0, offset - limit))}
-          aria-label="Halaman sebelumnya"
+          aria-label="Previous page"
         >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          Sebelumnya
+          Previous
         </Button>
         <Button
           type="button"
@@ -43,9 +42,9 @@ export function PaginationBar({ rowsReturned, limit, offset, onOffsetChange }: P
           size="sm"
           disabled={!canNext}
           onClick={() => onOffsetChange(offset + limit)}
-          aria-label="Halaman berikutnya"
+          aria-label="Next page"
         >
-          Berikutnya
+          Next
           <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </Button>
       </div>

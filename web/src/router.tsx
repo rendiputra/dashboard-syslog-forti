@@ -31,6 +31,11 @@ const MetadataPage = lazy(() => import("@/pages/admin/MetadataPage").then((m) =>
 const UsersPage = lazy(() => import("@/pages/admin/UsersPage").then((m) => ({ default: m.UsersPage })));
 const AuditLogPage = lazy(() => import("@/pages/admin/AuditLogPage").then((m) => ({ default: m.AuditLogPage })));
 
+// Dev-only showcase: dynamically imported so production builds exclude it entirely.
+const DesignSystemPage = import.meta.env.DEV
+  ? lazy(() => import("@/pages/dev/DesignSystemPage").then((m) => ({ default: m.DesignSystemPage })))
+  : null;
+
 const ALL: Role[] = ["admin", "network_engineer", "executive"];
 const ENG: Role[] = ["admin", "network_engineer"];
 const ADM: Role[] = ["admin"];
@@ -45,7 +50,7 @@ function RouteFallback() {
       <Skeleton className="h-8 w-64" />
       <Skeleton className="h-40 w-full" />
       <p className="text-sm text-muted-foreground" role="status">
-        Memuat modul…
+        Loading module…
       </p>
     </div>
   );
@@ -108,6 +113,18 @@ export const router = createBrowserRouter([
       { path: "/admin/metadata", element: lazyElement(ADM, <MetadataPage />) },
       { path: "/admin/users", element: lazyElement(ADM, <UsersPage />) },
       { path: "/admin/audit-log", element: lazyElement(ADM, <AuditLogPage />) },
+      ...(DesignSystemPage
+        ? [
+            {
+              path: "/design-system",
+              element: (
+                <Suspense fallback={<RouteFallback />}>
+                  <DesignSystemPage />
+                </Suspense>
+              ),
+            },
+          ]
+        : []),
     ],
   },
 ]);

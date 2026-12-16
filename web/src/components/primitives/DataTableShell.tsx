@@ -1,15 +1,17 @@
 import type { ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Inbox } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/feedback/EmptyState";
+import { SkeletonTable } from "@/components/feedback/SkeletonTable";
 import { cn } from "@/lib/utils";
 
 export interface DataTableShellProps {
-  /** Isi tabel (disarankan memakai komponen Table shadcn di pemanggil). */
+  /** Table content (prefer using Table primitives in the caller). */
   children: ReactNode;
   isLoading?: boolean;
   isEmpty?: boolean;
   emptyMessage?: string;
-  /** Pagination berbasis URL di Fase 5; saat ini hanya kontrol + status teks. */
+  /** URL-based pagination planned for Phase 5; currently controls + text status. */
   page?: number;
   pageSize?: number;
   total?: number;
@@ -17,15 +19,12 @@ export interface DataTableShellProps {
   className?: string;
 }
 
-/**
- * Shell tabel standar Fase 5: wrapper overflow, empty-state, dan kontrol
- * pagination (Sebelumnya/Berikutnya) dengan status "Halaman X dari Y".
- */
+/** Backward-compatible table shell with skeleton loading, empty state and pagination. */
 export function DataTableShell({
   children,
   isLoading,
   isEmpty,
-  emptyMessage = "Tidak ada data pada rentang dan filter terpilih.",
+  emptyMessage = "No data for the selected range and filters.",
   page = 1,
   pageSize = 50,
   total,
@@ -36,16 +35,17 @@ export function DataTableShell({
 
   return (
     <div className={cn("space-y-3", className)}>
-      <div className="overflow-x-auto rounded-lg border" aria-busy={isLoading || undefined}>
+      <div
+        className={cn(
+          "overflow-x-auto rounded-lg border border-border",
+          !isLoading && !isEmpty && "bg-card",
+        )}
+        aria-busy={isLoading || undefined}
+      >
         {isLoading ? (
-          <p className="px-4 py-10 text-center text-sm text-muted-foreground" role="status">
-            Memuat data…
-          </p>
+          <SkeletonTable className="border-0" />
         ) : isEmpty ? (
-          <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-            <Inbox className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
-            <p className="text-sm text-muted-foreground">{emptyMessage}</p>
-          </div>
+          <EmptyState description={emptyMessage} className="py-10" />
         ) : (
           children
         )}
@@ -53,7 +53,7 @@ export function DataTableShell({
       {onPageChange && total !== undefined ? (
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-muted-foreground tabular-nums" aria-live="polite">
-            Halaman {page} dari {totalPages} · {total.toLocaleString("id-ID")} baris
+            Page {page} of {totalPages} · {total.toLocaleString("en-US")} rows
           </p>
           <div className="flex gap-2">
             <Button
@@ -62,10 +62,10 @@ export function DataTableShell({
               size="sm"
               disabled={page <= 1}
               onClick={() => onPageChange(page - 1)}
-              aria-label="Halaman sebelumnya"
+              aria-label="Previous page"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-              Sebelumnya
+              Previous
             </Button>
             <Button
               type="button"
@@ -73,9 +73,9 @@ export function DataTableShell({
               size="sm"
               disabled={totalPages !== undefined && page >= totalPages}
               onClick={() => onPageChange(page + 1)}
-              aria-label="Halaman berikutnya"
+              aria-label="Next page"
             >
-              Berikutnya
+              Next
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </Button>
           </div>

@@ -242,4 +242,8 @@
     line-height: var(--line-height-body);
     font-variant-numeric: tabular-nums;
   }
+
+  .chart-frame {
+    height: var(--chart-height, 280px);
+  }
 }
