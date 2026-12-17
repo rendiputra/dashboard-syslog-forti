@@ -1,8 +1,8 @@
 /**
- * Format terpusat berbasis Intl (id-ID) — guideline: jangan hardcode format.
- * Angka penuh untuk tabel/KPI; compact hanya untuk KPI ringkas eksekutif.
+ * Central Intl formatters using en-US for consistent English output.
+ * Full numbers for tables/KPIs; compact only for concise executive KPIs.
  */
-const locale = "id-ID";
+const locale = "en-US";
 
 const compactNumber = new Intl.NumberFormat(locale, {
   notation: "compact",
@@ -36,7 +36,7 @@ export function formatBytes(bytes: number | null | undefined): string {
     v /= 1024;
     i++;
   }
-  return `${v.toFixed(2).replace(".", ",")} ${units[i]}`;
+  return `${v.toFixed(2)} ${units[i]}`;
 }
 
 export function formatDateTime(iso: string | null | undefined): string {
@@ -50,11 +50,11 @@ export function browserTimezone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone;
   } catch {
-    return "lokal";
+    return "local time";
   }
 }
 
-/** Ringkasan rentang untuk ditampilkan di FilterBar (lokal, dari UTC ISO). */
+/** Range summary for the filter bar (local display from UTC ISO). */
 export function formatRange(fromIso: string, toIso: string): string {
-  return `${formatDateTime(fromIso)} s.d. ${formatDateTime(toIso)}`;
+  return `${formatDateTime(fromIso)} – ${formatDateTime(toIso)}`;
 }

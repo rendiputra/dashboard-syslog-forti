@@ -82,7 +82,7 @@ describe("AuthProvider + ProtectedRoute", () => {
       </AuthProvider>,
     );
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Akses ditolak/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Access denied/i);
     expect(screen.queryByTestId("user")).not.toBeInTheDocument();
   });
 });

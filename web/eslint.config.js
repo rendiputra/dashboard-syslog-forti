@@ -113,14 +113,6 @@ export default tseslint.config(
     },
   },
   {
-    files: ["src/hooks/useGlobalFilters.ts"],
-    linterOptions: { reportUnusedDisableDirectives: "off" },
-    rules: {
-      // Frozen sliding-window contract intentionally calls Date.now() in render; revisit in Phase 3.
-      "react-hooks/purity": "off",
-    },
-  },
-  {
     files: ["src/pages/sdwan/SdwanPage.tsx", "src/pages/system/SystemHealthPage.tsx"],
     rules: {
       // Phase 0 legacy hook dependency warnings; refactor in Phase 5.

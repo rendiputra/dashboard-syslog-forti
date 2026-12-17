@@ -1,13 +1,24 @@
 import { act, renderHook } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { useGlobalFilters } from "./useGlobalFilters";
 
 function wrapperWith(initial: string) {
+  const query = initial ? `?${initial}` : "";
   return function Wrapper({ children }: { children: ReactNode }) {
-    return <MemoryRouter initialEntries={[`/${initial ? `?${initial}` : ""}`]}>{children}</MemoryRouter>;
+    return <MemoryRouter initialEntries={[`/${query}`]}>{children}</MemoryRouter>;
   };
+}
+
+function wrapperAt(initialPath: string) {
+  return function Wrapper({ children }: { children: ReactNode }) {
+    return <MemoryRouter initialEntries={[initialPath]}>{children}</MemoryRouter>;
+  };
+}
+
+function useFiltersAndLocation() {
+  return { filters: useGlobalFilters(), location: useLocation() };
 }
 
 describe("useGlobalFilters (sliding window)", () => {
@@ -18,24 +29,37 @@ describe("useGlobalFilters (sliding window)", () => {
     const f = result.current;
     expect(f.rangePreset).toBe("24h");
     expect(f.isPreset).toBe(true);
-    // from/to terhitung (bukan dari URL): to ≈ sekarang, from = to - 24 jam.
+    // from/to are computed (not from URL): to ≈ now, from = to - 24 hours.
     const span = new Date(f.to).getTime() - new Date(f.from).getTime();
     expect(span).toBe(24 * 60 * 60 * 1000);
-    // Default refresh = Off (0); preset menghormati pilihan kontrol, custom mem-pause.
+    // Default refresh = Off (0); preset honors the control, custom pauses it.
     expect(f.refreshSeconds).toBe(0);
     expect(f.effectiveRefreshSeconds).toBe(0);
+  });
+
+  it("bare URL behaves as default 24h preset and allows auto-refresh", () => {
+    const { result } = renderHook(() => useGlobalFilters(), {
+      wrapper: wrapperAt("/traffic?refresh=60"),
+    });
+    expect(result.current.rangePreset).toBe("24h");
+    expect(result.current.isPreset).toBe(true);
+    expect(result.current.refreshSeconds).toBe(60);
+    expect(result.current.effectiveRefreshSeconds).toBe(60);
+    const span = new Date(result.current.to).getTime() - new Date(result.current.from).getTime();
+    expect(span).toBe(24 * 60 * 60 * 1000);
   });
 
   it("custom: URL menyimpan from/to, range hilang, auto-refresh dipause", () => {
     const from = "2026-12-12T00:00:00.000Z";
     const to = "2026-12-12T01:00:00.000Z";
     const { result } = renderHook(() => useGlobalFilters(), {
-      wrapper: wrapperWith(`from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+      wrapper: wrapperWith(`from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&refresh=60`),
     });
     expect(result.current.isPreset).toBe(false);
     expect(result.current.from).toBe(from);
     expect(result.current.to).toBe(to);
-    // Pada mode custom, refresh efektif adalah 0 (pause) terlepas pilihan kontrol.
+    // In custom mode, effective refresh is 0 (paused) regardless of control.
+    expect(result.current.refreshSeconds).toBe(60);
     expect(result.current.effectiveRefreshSeconds).toBe(0);
   });
 
@@ -63,7 +87,7 @@ describe("useGlobalFilters (sliding window)", () => {
     act(() => result.current.setPreset("6h"));
     expect(result.current.rangePreset).toBe("6h");
     expect(result.current.isPreset).toBe(true);
-    expect(result.current.devid).toBe("FG01"); // filter lain dipertahankan
+    expect(result.current.devid).toBe("FG01"); // other filters preserved
 
     act(() =>
       result.current.setCustomRange("2026-12-13T00:00:00.000Z", "2026-12-13T02:00:00.000Z"),
@@ -71,5 +95,41 @@ describe("useGlobalFilters (sliding window)", () => {
     expect(result.current.isPreset).toBe(false);
     expect(result.current.rangePreset).toBeNull();
     expect(result.current.from).toBe("2026-12-13T00:00:00.000Z");
+  });
+
+  it("view default: /executive and explicit ?view=exec|eng with URL persistence", () => {
+    const defaultExecutive = renderHook(() => useGlobalFilters(), {
+      wrapper: wrapperAt("/executive"),
+    });
+    expect(defaultExecutive.result.current.view).toBe("exec");
+    expect(defaultExecutive.result.current.rangePreset).toBe("24h");
+    defaultExecutive.unmount();
+
+    const defaultEngineer = renderHook(() => useGlobalFilters(), {
+      wrapper: wrapperAt("/traffic"),
+    });
+    expect(defaultEngineer.result.current.view).toBe("eng");
+    defaultEngineer.unmount();
+
+    const explicit = renderHook(() => useGlobalFilters(), {
+      wrapper: wrapperAt("/traffic?range=6h&devid=FGT-01&view=exec"),
+    });
+    expect(explicit.result.current.view).toBe("exec");
+    expect(explicit.result.current.rangePreset).toBe("6h");
+    expect(explicit.result.current.devid).toBe("FGT-01");
+    explicit.unmount();
+  });
+
+  it("setView shares/restores via URL and preserves existing filters", () => {
+    const { result } = renderHook(() => useFiltersAndLocation(), {
+      wrapper: wrapperAt("/traffic?range=6h&devid=FGT-01&view=eng"),
+    });
+    expect(result.current.filters.view).toBe("eng");
+    act(() => result.current.filters.setView("exec"));
+    expect(result.current.filters.view).toBe("exec");
+    const search = result.current.location.search;
+    expect(search).toContain("view=exec");
+    expect(search).toContain("range=6h");
+    expect(search).toContain("devid=FGT-01");
   });
 });

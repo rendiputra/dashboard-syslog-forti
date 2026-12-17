@@ -137,6 +137,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth harus dipakai di dalam AuthProvider");
+  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
   return ctx;
+}
+
+/** Optional variant for hooks that also run outside an AuthProvider (tests, public pages). */
+export function useOptionalAuth(): AuthContextValue | null {
+  return useContext(AuthContext);
 }

@@ -1,15 +1,18 @@
 import { useCallback, useMemo } from "react";
-import { useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
+import { useOptionalAuth } from "@/providers/AuthProvider";
+
+export type GlobalView = "exec" | "eng";
 
 export type RangePreset = "15m" | "1h" | "6h" | "24h" | "7d" | "30d";
 
 export const RANGE_PRESETS: { value: RangePreset; label: string; ms: number }[] = [
-  { value: "15m", label: "15m", ms: 15 * 60 * 1000 },
-  { value: "1h", label: "1 jam", ms: 60 * 60 * 1000 },
-  { value: "6h", label: "6 jam", ms: 6 * 60 * 60 * 1000 },
-  { value: "24h", label: "24 jam", ms: 24 * 60 * 60 * 1000 },
-  { value: "7d", label: "7 hari", ms: 7 * 24 * 60 * 60 * 1000 },
-  { value: "30d", label: "30 hari", ms: 30 * 24 * 60 * 60 * 1000 },
+  { value: "15m", label: "Last 15 minutes", ms: 15 * 60 * 1000 },
+  { value: "1h", label: "Last hour", ms: 60 * 60 * 1000 },
+  { value: "6h", label: "Last 6 hours", ms: 6 * 60 * 60 * 1000 },
+  { value: "24h", label: "Last 24 hours", ms: 24 * 60 * 60 * 1000 },
+  { value: "7d", label: "Last 7 days", ms: 7 * 24 * 60 * 60 * 1000 },
+  { value: "30d", label: "Last 30 days", ms: 30 * 24 * 60 * 60 * 1000 },
 ];
 
 const PRESET_SET = new Set<string>(RANGE_PRESETS.map((p) => p.value));
@@ -17,24 +20,27 @@ const PRESET_SET = new Set<string>(RANGE_PRESETS.map((p) => p.value));
 export type RefreshInterval = 0 | 30 | 60 | 300;
 
 export interface GlobalFilters {
-  /** Mode preset aktif bila rangePreset terisi dan from/to tidak ada di URL. */
+  /** Active preset; bare URLs default to the 24h sliding window. */
   rangePreset: RangePreset | null;
   isPreset: boolean;
-  /** ISO UTC efektif untuk query (dihitung dinamis pada mode preset). */
+  /** Effective ISO UTC range for queries (computed dynamically in preset mode). */
   from: string;
   to: string;
   site: string;
   devid: string;
   vd: string;
-  /** Pilihan kontrol auto-refresh (detik); 0 = Off. */
+  /** View mode from ?view=exec|eng (defaults by route/role). */
+  view: GlobalView;
+  /** Auto-refresh seconds; 0 = Off. */
   refreshSeconds: RefreshInterval;
-  /** Efektif untuk TanStack Query: 0 pada mode custom (pause). */
+  /** Effective TanStack refresh interval: 0 in custom range mode (paused). */
   effectiveRefreshSeconds: number;
   setPreset: (preset: RangePreset) => void;
   setCustomRange: (fromIso: string, toIso: string) => void;
   setSite: (site: string) => void;
   setDevid: (devid: string) => void;
   setVd: (vd: string) => void;
+  setView: (view: GlobalView) => void;
   setRefresh: (seconds: RefreshInterval) => void;
 }
 
@@ -42,38 +48,59 @@ function presetMs(preset: RangePreset): number {
   return RANGE_PRESETS.find((p) => p.value === preset)?.ms ?? 3600000;
 }
 
+function currentTimeMs(): number {
+  const now = new Date();
+  return now.getTime();
+}
+
 /**
- * Sumber kebenaran filter global = URL search params (blueprint §8.2).
- * - Preset: URL hanya ?range=<preset> (+filter lain). from/to dihitung
- *   ulang dari Date.now() pada SETIAP render/fetch, sehingga auto-refresh
- *   benar-benar menggeser jendela waktu.
- * - Custom: URL menyimpan ?from&to, ?range dihapus; auto-refresh dipause.
+ * Single source of truth for global filters = URL search params.
+ * - Bare URL (no range/from/to) behaves as the 24h sliding preset.
+ * - Preset mode computes from/to dynamically on each render/fetch.
+ * - Explicit from+to keeps custom range and pauses auto-refresh.
+ * - site -> clears devid+vd; devid -> clears vd (cascading reset).
  */
 export function useGlobalFilters(): GlobalFilters {
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const auth = useOptionalAuth();
+  const role = auth?.user?.role;
 
   const rangeRaw = params.get("range");
-  const rangePreset: RangePreset | null =
+  const requestedPreset =
     rangeRaw && PRESET_SET.has(rangeRaw) ? (rangeRaw as RangePreset) : null;
   const fromParam = params.get("from");
   const toParam = params.get("to");
-  const isPreset = rangePreset !== null && !fromParam && !toParam;
+  const hasFrom = Boolean(fromParam);
+  const hasTo = Boolean(toParam);
+  const hasExplicitRange = hasFrom || hasTo;
+  const rangePreset: RangePreset | null =
+    requestedPreset ?? (!hasExplicitRange ? "24h" : null);
+  const isPreset = rangePreset !== null && !hasFrom && !hasTo;
 
   const { from, to } = useMemo(() => {
     if (isPreset && rangePreset) {
-      const now = Date.now();
+      const now = currentTimeMs();
       return {
         from: new Date(now - presetMs(rangePreset)).toISOString(),
         to: new Date(now).toISOString(),
       };
     }
     const fallbackTo = new Date().toISOString();
-    const fallbackFrom = new Date(Date.now() - presetMs("24h")).toISOString();
-    return { from: fromParam ?? fallbackFrom, to: toParam ?? fallbackTo };
-    // Sengaja tidak bergantung pada Date.now(): dihitung ulang tiap akses render
-    // agar preset selalu sliding. eslint deps: params berubah memicu hitung ulang.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPreset, rangePreset, fromParam, toParam]);
+    const fallbackFrom = new Date(currentTimeMs() - presetMs("24h")).toISOString();
+    return {
+      from: fromParam || fallbackFrom,
+      to: toParam || fallbackTo,
+    };
+    // Explicit dependencies: URL param changes recompute; preset mode recomputes on each access.
+  }, [fromParam, isPreset, rangePreset, toParam]);
+
+  const viewParam = params.get("view");
+  const explicitView: GlobalView | null =
+    viewParam === "exec" || viewParam === "eng" ? viewParam : null;
+  const defaultView: GlobalView =
+    role === "executive" || location.pathname === "/executive" ? "exec" : "eng";
+  const view: GlobalView = role === "executive" ? "exec" : (explicitView ?? defaultView);
 
   const refreshRaw = Number(params.get("refresh") ?? "0");
   const refreshSeconds: RefreshInterval =
@@ -115,7 +142,6 @@ export function useGlobalFilters(): GlobalFilters {
     [update],
   );
 
-  // Cascading reset: site -> reset devid+vd; devid -> reset vd.
   const setSite = useCallback(
     (site: string) => {
       update((next) => {
@@ -149,6 +175,15 @@ export function useGlobalFilters(): GlobalFilters {
     [update],
   );
 
+  const setView = useCallback(
+    (nextView: GlobalView) => {
+      update((next) => {
+        next.set("view", nextView);
+      });
+    },
+    [update],
+  );
+
   const setRefresh = useCallback(
     (seconds: RefreshInterval) => {
       update((next) => {
@@ -167,6 +202,7 @@ export function useGlobalFilters(): GlobalFilters {
     site: params.get("site") ?? "",
     devid: params.get("devid") ?? "",
     vd: params.get("vd") ?? "",
+    view,
     refreshSeconds,
     effectiveRefreshSeconds: isPreset ? refreshSeconds : 0,
     setPreset,
@@ -174,6 +210,7 @@ export function useGlobalFilters(): GlobalFilters {
     setSite,
     setDevid,
     setVd,
+    setView,
     setRefresh,
   };
 }

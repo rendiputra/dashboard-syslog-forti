@@ -1,30 +1,38 @@
 import type { ReactNode } from "react";
-import { Navigate, useLocation } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import { ShieldAlert } from "lucide-react";
-import { useAuth } from "@/providers/AuthProvider";
+import { useAuth, defaultHomeFor } from "@/providers/AuthProvider";
 import type { Role } from "@/lib/api/types";
 import { Button } from "@/components/ui/button";
-import { Link } from "react-router";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface ProtectedRouteProps {
   children: ReactNode;
-  /** Role yang diizinkan. Kosong = semua role terautentikasi. */
+  /** Allowed roles; empty/omitted means any authenticated user. */
   allow?: Role[];
 }
 
 /**
- * Guard rute: belum login -> /login?redirect=<path+search saat ini>;
- * role tidak berhak -> halaman 403 eksplisit (bukan redirect diam-diam).
+ * Route guard: unauthenticated users go to /login?redirect=..., unauthorized
+ * roles get an accessible 403 card with a link back to their allowed home.
  */
 export function ProtectedRoute({ children, allow }: ProtectedRouteProps) {
-  const { user, ready } = useAuth();
+  const { user, ready, persona } = useAuth();
   const location = useLocation();
 
-  // Jangan redirect sebelum pemulihan sesi selesai (hindari lemparan login sesaat saat F5).
   if (!ready) {
     return (
-      <main className="mx-auto flex max-w-lg flex-col items-center gap-3 px-4 py-16 text-center" aria-busy="true">
-        <p className="text-sm text-muted-foreground" role="status">Memuat sesi…</p>
+      <main
+        className="mx-auto flex w-full max-w-lg flex-col gap-4 px-4 py-16"
+        aria-busy="true"
+        aria-label="Loading session"
+      >
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-32 w-full" />
+        <span className="sr-only" role="status">
+          Loading your session…
+        </span>
       </main>
     );
   }
@@ -36,16 +44,25 @@ export function ProtectedRoute({ children, allow }: ProtectedRouteProps) {
 
   if (allow && allow.length > 0 && !allow.includes(user.role)) {
     return (
-      <main className="mx-auto flex max-w-lg flex-col items-center gap-4 px-4 py-16 text-center" role="alert">
-        <ShieldAlert className="h-10 w-10 text-destructive" aria-hidden="true" />
-        <h1 className="text-xl font-semibold tracking-tight">Akses ditolak</h1>
-        <p className="text-sm text-muted-foreground">
-          Role <span className="font-medium text-foreground">{user.role}</span> tidak memiliki akses ke halaman ini.
-          Bila Anda memerlukan akses, hubungi administrator.
-        </p>
-        <Button asChild variant="outline">
-          <Link to="/">Kembali ke beranda</Link>
-        </Button>
+      <main className="mx-auto flex min-h-screen w-full max-w-lg flex-col justify-center px-4 py-16">
+        <Card role="alert">
+          <CardHeader className="items-center text-center">
+            <ShieldAlert className="h-10 w-10 text-danger-fg" aria-hidden="true" />
+            <CardTitle className="type-page-title">Access denied</CardTitle>
+            <CardDescription>
+              Your role does not have permission to view this page.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col items-center gap-4 text-center">
+            <p className="text-sm text-muted-foreground text-pretty">
+              Role <span className="font-medium text-foreground">{user.role}</span> cannot open
+              this area. Contact an administrator if you need access.
+            </p>
+            <Button asChild variant="outline">
+              <Link to={defaultHomeFor(user, persona)}>Go to your home page</Link>
+            </Button>
+          </CardContent>
+        </Card>
       </main>
     );
   }

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "react-router";
 import { ThemeProvider } from "@/providers/ThemeProvider";
 import { AuthProvider } from "@/providers/AuthProvider";
+import { ToastProvider, Toaster } from "@/components/ui/toast";
 import { router } from "@/router";
 
 const queryClient = new QueryClient({
@@ -18,14 +19,16 @@ const queryClient = new QueryClient({
   },
 });
 
-// UnauthorizedBridge dipasang sebagai layout route di router.tsx
-// (butuh useNavigate/useLocation di dalam konteks Router).
+// UnauthorizedBridge is mounted as a layout route in router.tsx because it needs Router context.
 export default function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
         <QueryClientProvider client={queryClient}>
-          <RouterProvider router={router} />
+          <ToastProvider>
+            <RouterProvider router={router} />
+            <Toaster />
+          </ToastProvider>
         </QueryClientProvider>
       </AuthProvider>
     </ThemeProvider>
