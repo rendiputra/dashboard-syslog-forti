@@ -66,7 +66,7 @@ function lazyElement(allow: Role[], element: ReactNode) {
   );
 }
 
-function HomeRedirect() {
+export function HomeRedirect() {
   const { user, ready } = useAuth();
   if (!ready) return null;
   if (!user) return <Navigate to="/login" replace />;

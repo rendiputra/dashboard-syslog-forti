@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeSankeyGraph } from "./SankeyChart";
+import {
+  buildSankeyTableData,
+  prepareSankeyGraph,
+  sanitizeSankeyGraph,
+} from "./SankeyChart";
 
 describe("sanitizeSankeyGraph (anti-cycle ECharts)", () => {
   it("membuang self-loop", () => {
@@ -44,5 +48,46 @@ describe("sanitizeSankeyGraph (anti-cycle ECharts)", () => {
     expect(out.nodes).toEqual(expect.arrayContaining(["A", "Baru"]));
     expect(out.nodes).not.toContain("");
     expect(out.links).toHaveLength(1);
+  });
+});
+
+describe("prepareSankeyGraph and buildSankeyTableData", () => {
+  it("sorts flows by traffic volume and limits compact graphs to the top links", () => {
+    const out = prepareSankeyGraph(
+      ["port1", "Web", "wan1", "accept", "unused"],
+      [
+        { source: "port1", target: "Web", value_bytes: 100, closed_cnt: 2 },
+        { source: "Web", target: "wan1", value_bytes: 900, closed_cnt: 5 },
+        { source: "wan1", target: "accept", value_bytes: 400, closed_cnt: 3 },
+      ],
+      2,
+    );
+
+    expect(out.links.map((link) => link.value_bytes)).toEqual([900, 400]);
+    expect(out.nodes).toEqual(["Web", "wan1", "accept"]);
+  });
+
+  it("builds English formatted table rows from sanitized flows", () => {
+    const table = buildSankeyTableData(
+      {
+        nodes: ["port1", "Web", "wan1"],
+        links: [
+          { source: "port1", target: "Web", value_bytes: 1024, closed_cnt: 12 },
+          { source: "port1", target: "port1", value_bytes: 9999, closed_cnt: 99 },
+          { source: "Web", target: "wan1", value_bytes: 2048, closed_cnt: 30 },
+        ],
+      },
+      1,
+    );
+
+    expect(table.columns.map((column) => column.label)).toEqual([
+      "Source",
+      "Destination",
+      "Traffic volume",
+      "Closed sessions",
+    ]);
+    expect(table.rows).toEqual([
+      { source: "Web", target: "wan1", value_bytes: "2.00 KB", closed_cnt: "30" },
+    ]);
   });
 });

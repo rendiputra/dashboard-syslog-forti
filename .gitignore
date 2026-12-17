@@ -3,6 +3,8 @@ deploy/clickhouse/users.d/roles.xml
 .superpowers/
 web/node_modules/
 web/dist/
+web/test-results/
+web/playwright-report/
 .worktrees/
 web/*.tsbuildinfo
 
