@@ -50,7 +50,7 @@ function AuthGate({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-function renderTraffic(path = "/traffic?view=eng&range=6h", token = "token-admin") {
+function renderTraffic(path = "/traffic?range=6h", token = "token-admin") {
   sessionStorage.setItem("fgt-token", token);
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
@@ -118,13 +118,14 @@ describe("TrafficPage", () => {
 
   it("renders the engineer view with English syslog-accounting copy, charts and View as table", async () => {
     const user = userEvent.setup();
-    const { container } = renderTraffic("/traffic?view=eng&range=6h");
+    const { container } = renderTraffic("/traffic?range=6h");
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "Traffic & endpoint tracing" }),
     ).toBeVisible();
-    expect(await screen.findByText("Engineer view")).toBeVisible();
-    expect(screen.getByRole("button", { name: /syslog volume accounting/i })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /syslog volume accounting/i }),
+    ).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "About traffic volume and session metrics" }),
     ).not.toBeInTheDocument();
@@ -152,8 +153,13 @@ describe("TrafficPage", () => {
     const bandwidthTable = within(bandwidth).getByRole("table", {
       name: "Traffic volume (syslog-based) data table",
     });
+    expect(within(bandwidthTable).getByRole("columnheader", { name: "Bucket" })).toBeVisible();
+    expect(within(bandwidthTable).getByRole("columnheader", { name: "Device" })).toBeVisible();
     expect(within(bandwidthTable).getByRole("columnheader", { name: "Sent" })).toBeVisible();
-    expect(within(bandwidthTable).getByRole("columnheader", { name: "Volume" })).toBeVisible();
+    expect(within(bandwidthTable).getByRole("columnheader", { name: "Received" })).toBeVisible();
+    expect(within(bandwidthTable).getByRole("columnheader", { name: "Total" })).toBeVisible();
+    expect(within(bandwidthTable).getAllByText("FGT-01").length).toBeGreaterThan(0);
+    expect(within(bandwidthTable).getAllByText("FGT-02").length).toBeGreaterThan(0);
     expect(within(bandwidthTable).getByText("400.00 MB")).toBeVisible();
     await user.click(within(bandwidth).getByRole("button", { name: "View as chart" }));
     expect(within(bandwidth).queryByRole("table")).not.toBeInTheDocument();
@@ -194,7 +200,7 @@ describe("TrafficPage", () => {
 
   it("shows scan badges, dense identifiers and click-to-filter/pivot actions in engineer view", async () => {
     const user = userEvent.setup();
-    renderTraffic("/traffic?view=eng&range=6h");
+    renderTraffic("/traffic?range=6h");
 
     const talkers = await screen.findByRole("region", { name: "Top talkers" });
     const talkersTable = await within(talkers).findByRole("table", { name: "Top talkers" });
@@ -218,14 +224,14 @@ describe("TrafficPage", () => {
     expect(pivot.getAttribute("href")).toContain("/traffic/endpoint-trace?");
     expect(pivot.getAttribute("href")).toContain("ip=10.20.30.40");
     expect(pivot.getAttribute("href")).toContain("range=6h");
-    expect(pivot.getAttribute("href")).toContain("view=eng");
+    expect(pivot.getAttribute("href")).not.toContain("view=");
 
     await user.click(
       within(talkersTable).getAllByRole("button", { name: "Filter by device FGT-01" })[0]!,
     );
     await waitFor(() => expect(locationSearch().get("devid")).toBe("FGT-01"));
     expect(locationSearch().get("range")).toBe("6h");
-    expect(locationSearch().get("view")).toBe("eng");
+    expect(locationSearch().has("view")).toBe(false);
 
     const refreshedTalkers = screen.getByRole("region", { name: "Top talkers" });
     const refreshedTable = await within(refreshedTalkers).findByRole("table", {
@@ -243,16 +249,50 @@ describe("TrafficPage", () => {
     expect(locationSearch().get("devid")).toBe("FGT-01");
   });
 
-  it("sends group_by=vwlname when the SD-WAN grouping toggle is selected", async () => {
+  it("sends group_by=vwlname and disambiguates rules by device in the table", async () => {
     const user = userEvent.setup();
+    const MIB = 1024 ** 2;
     let capturedGroupBy: string | null = null;
     server.use(
       http.get("*/api/v1/traffic/bandwidth", ({ request }) => {
         capturedGroupBy = new URL(request.url).searchParams.get("group_by");
-        return HttpResponse.json({ data: bandwidthFixture() });
+        return HttpResponse.json({
+          data: [
+            {
+              bucket: "2026-12-18T00:00:00.000Z",
+              devid: "FGT-01",
+              vd: "root",
+              vwlname: "INET-HQ",
+              sent_bytes: 100 * MIB,
+              rcvd_bytes: 200 * MIB,
+              closed_cnt: 10,
+              log_cnt: 20,
+            },
+            {
+              bucket: "2026-12-18T00:00:00.000Z",
+              devid: "FGT-02",
+              vd: "root",
+              vwlname: "INET-HQ",
+              sent_bytes: 300 * MIB,
+              rcvd_bytes: 500 * MIB,
+              closed_cnt: 30,
+              log_cnt: 40,
+            },
+            {
+              bucket: "2026-12-18T00:00:00.000Z",
+              devid: "FGT-03",
+              vd: "root",
+              vwlname: "INET-DC",
+              sent_bytes: 80 * MIB,
+              rcvd_bytes: 20 * MIB,
+              closed_cnt: 5,
+              log_cnt: 10,
+            },
+          ],
+        });
       }),
     );
-    renderTraffic("/traffic?view=eng&range=6h");
+    renderTraffic("/traffic?range=6h");
     const bandwidth = await screen.findByRole("region", { name: "Traffic volume trend" });
     await user.click(
       await within(bandwidth).findByRole("button", { name: "SD-WAN rule (vwlname)" }),
@@ -267,6 +307,107 @@ describe("TrafficPage", () => {
       "false",
     );
     expect(within(bandwidth).getByText(/grouped by SD-WAN rule/i)).toBeVisible();
+
+    await user.click(within(bandwidth).getByRole("button", { name: "View as table" }));
+    const table = within(bandwidth).getByRole("table", {
+      name: "Traffic volume (syslog-based) data table",
+    });
+    expect(within(table).getByRole("columnheader", { name: "Device" })).toBeVisible();
+    expect(within(table).getByRole("columnheader", { name: "SD-WAN rule" })).toBeVisible();
+    expect(within(table).getByText("INET-HQ (FGT-01)")).toBeVisible();
+    expect(within(table).getByText("INET-HQ (FGT-02)")).toBeVisible();
+    expect(within(table).getByText("INET-DC")).toBeVisible();
+  });
+
+  it("renders separate per-FortiGate bandwidth series and per-device table rows", async () => {
+    const user = userEvent.setup();
+    const MIB = 1024 ** 2;
+    server.use(
+      http.get("*/api/v1/traffic/bandwidth", () =>
+        HttpResponse.json({
+          data: [
+            {
+              bucket: "2026-12-18T00:00:00.000Z",
+              devid: "FGT-01",
+              vd: "root",
+              vwlname: "INET-HQ",
+              sent_bytes: 100 * MIB,
+              rcvd_bytes: 200 * MIB,
+              closed_cnt: 10,
+              log_cnt: 20,
+            },
+            {
+              bucket: "2026-12-18T00:00:00.000Z",
+              devid: "FGT-02",
+              vd: "root",
+              vwlname: "INET-DC",
+              sent_bytes: 300 * MIB,
+              rcvd_bytes: 500 * MIB,
+              closed_cnt: 30,
+              log_cnt: 40,
+            },
+          ],
+        }),
+      ),
+    );
+    renderTraffic("/traffic?range=6h");
+    const bandwidth = await screen.findByRole("region", { name: "Traffic volume trend" });
+    await within(bandwidth).findByRole("img", { name: /traffic volume trend/i });
+
+    let option: Record<string, unknown> | undefined;
+    await waitFor(() => {
+      option = chartMocks.chart.setOption.mock.calls
+        .map((call) => call[0] as Record<string, unknown>)
+        .find((candidate) => {
+          const series = candidate.series as Array<{ name?: string }> | undefined;
+          return Boolean(series?.some((item) => item.name === "Sent (FGT-01)"));
+        });
+      expect(option).toBeDefined();
+    });
+
+    const series = option?.series as Array<{ name: string; data: Array<[number, number]> }>;
+    expect(series.map((item) => item.name)).toEqual([
+      "Sent (FGT-01)",
+      "Sent (FGT-02)",
+      "Received (FGT-01)",
+      "Received (FGT-02)",
+      "Total (FGT-01)",
+      "Total (FGT-02)",
+    ]);
+    expect(series[0]?.data[0]?.[1]).toBe(100 * MIB);
+    expect(series[1]?.data[0]?.[1]).toBe(300 * MIB);
+    expect(series[2]?.data[0]?.[1]).toBe(200 * MIB);
+    expect(series[3]?.data[0]?.[1]).toBe(500 * MIB);
+    expect(series[4]?.data[0]?.[1]).toBe(300 * MIB);
+    expect(series[5]?.data[0]?.[1]).toBe(800 * MIB);
+
+    const legend = option?.legend as { type: string; data: string[] };
+    expect(legend.type).toBe("scroll");
+    expect(legend.data).toEqual(series.map((item) => item.name));
+    const grid = option?.grid as { top: number };
+    expect(grid.top).toBeGreaterThanOrEqual(48);
+    const tooltip = option?.tooltip as { formatter: (params: unknown) => string };
+    const html = tooltip.formatter([
+      {
+        axisValue: new Date("2026-12-18T00:00:00.000Z").getTime(),
+        marker: "",
+        seriesName: "Sent (FGT-01)",
+        value: [new Date("2026-12-18T00:00:00.000Z").getTime(), 100 * MIB],
+      },
+    ]);
+    expect(html).toContain("Sent (FGT-01): 100.00 MB");
+
+    await user.click(within(bandwidth).getByRole("button", { name: "View as table" }));
+    const table = within(bandwidth).getByRole("table", {
+      name: "Traffic volume (syslog-based) data table",
+    });
+    expect(within(table).getByRole("columnheader", { name: "Device" })).toBeVisible();
+    expect(within(table).getAllByText("FGT-01").length).toBeGreaterThan(0);
+    expect(within(table).getAllByText("FGT-02").length).toBeGreaterThan(0);
+    expect(within(table).getByText("800.00 MB")).toBeVisible();
+    expect(within(table).getAllByText("300.00 MB")).toHaveLength(2);
+    expect(within(table).queryByText("400.00 MB")).not.toBeInTheDocument();
+    expect(within(table).queryByText("700.00 MB")).not.toBeInTheDocument();
   });
 
   it("renders unique Services chart labels and formatted byte tooltips for rows sharing HTTPS:443", async () => {
@@ -334,7 +475,7 @@ describe("TrafficPage", () => {
         }),
       ),
     );
-    renderTraffic("/traffic?view=eng&range=6h");
+    renderTraffic("/traffic?range=6h");
     await screen.findByRole("region", { name: "Top services" });
 
     let servicesOption: Record<string, unknown> | undefined;
@@ -372,7 +513,7 @@ describe("TrafficPage", () => {
 
   it("renders destinations with ISO country badges and policies with status/zero-hit filtering", async () => {
     const user = userEvent.setup();
-    renderTraffic("/traffic?view=eng&range=6h");
+    renderTraffic("/traffic?range=6h");
 
     const destinations = await screen.findByRole("region", { name: "Top destinations" });
     const destinationsTable = await within(destinations).findByRole("table", {
@@ -445,7 +586,7 @@ describe("TrafficPage", () => {
         }),
       ),
     );
-    renderTraffic("/traffic?view=eng&range=6h");
+    renderTraffic("/traffic?range=6h");
 
     const destinations = await screen.findByRole("region", { name: "Top destinations" });
     const destinationsTable = await within(destinations).findByRole("table", {
@@ -482,7 +623,7 @@ describe("TrafficPage", () => {
         HttpResponse.json({ data: [policiesFixture()[0]] }),
       ),
     );
-    renderTraffic("/traffic?view=eng&range=6h");
+    renderTraffic("/traffic?range=6h");
     const policies = await screen.findByRole("region", { name: "Policy effectiveness" });
     await within(policies).findByRole("table", { name: "Policy effectiveness" });
     await user.click(within(policies).getByRole("checkbox", { name: "Zero-hit policies only" }));
@@ -496,9 +637,8 @@ describe("TrafficPage", () => {
     expect(within(policies).getByRole("checkbox", { name: "Zero-hit policies only" })).not.toBeChecked();
   });
 
-  it("hides engineer-only copy actions, pivots and device filters in executive view", async () => {
+  it("hides engineer-only copy actions, pivots and device filters for executive role", async () => {
     renderTraffic("/traffic?range=6h", "token-executive");
-    expect(await screen.findByText("Executive view")).toBeVisible();
     const talkers = await screen.findByRole("region", { name: "Top talkers" });
     const talkersTable = await within(talkers).findByRole("table", { name: "Top talkers" });
     expect(within(talkersTable).queryByRole("link", { name: /trace source ip/i })).not.toBeInTheDocument();
@@ -507,12 +647,21 @@ describe("TrafficPage", () => {
     expect(within(talkersTable).getByText(/Remote access/)).toBeVisible();
   });
 
-  it("locks executive role to the executive layout even with ?view=eng", async () => {
+  it("keeps admin in engineer layout even with ?view=exec and executive ignores ?view=eng", async () => {
+    const adminRender = renderTraffic("/traffic?view=exec&range=6h", "token-admin");
+    const adminTalkers = await screen.findByRole("region", { name: "Top talkers" });
+    await within(adminTalkers).findByRole("table", { name: "Top talkers" });
+    expect(
+      within(adminTalkers).getAllByRole("link", { name: /trace source ip 10\.20\.30\.40/i }).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText("Executive view")).not.toBeInTheDocument();
+    adminRender.unmount();
+
     renderTraffic("/traffic?view=eng&range=6h", "token-executive");
-    expect(await screen.findByText("Executive view")).toBeVisible();
     const talkers = await screen.findByRole("region", { name: "Top talkers" });
     await within(talkers).findByRole("table", { name: "Top talkers" });
     expect(within(talkers).queryByRole("link", { name: /trace source ip/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("Executive view")).not.toBeInTheDocument();
   });
 
   it("shows loading skeletons while queries are pending", async () => {
@@ -528,7 +677,7 @@ describe("TrafficPage", () => {
       http.get("*/api/v1/traffic/sankey", slow(sankeyFixture())),
       http.get("*/api/v1/traffic/policies", slow(policiesFixture())),
     );
-    renderTraffic("/traffic?view=eng&range=6h");
+    renderTraffic("/traffic?range=6h");
     expect(await screen.findByRole("heading", { level: 1, name: "Traffic & endpoint tracing" })).toBeVisible();
     expect(screen.getAllByRole("status", { name: "Loading chart" }).length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByRole("status", { name: "Loading table" }).length).toBeGreaterThanOrEqual(3);
@@ -560,7 +709,7 @@ describe("TrafficPage", () => {
         HttpResponse.json({ data: isShortRange(request) ? [] : policiesFixture() }),
       ),
     );
-    renderTraffic("/traffic?view=eng&range=15m");
+    renderTraffic("/traffic?range=15m");
 
     expect(await screen.findByText(/no traffic volume points matched/i)).toBeVisible();
     expect(screen.getByText(/no source talkers matched/i)).toBeVisible();
@@ -589,7 +738,7 @@ describe("TrafficPage", () => {
         apiError("clickhouse_timeout", "context deadline exceeded", 504),
       ),
     );
-    const { container } = renderTraffic("/traffic?view=eng&range=6h");
+    const { container } = renderTraffic("/traffic?range=6h");
 
     const bandwidth = await screen.findByRole("region", { name: "Traffic volume trend" });
     expect(await within(bandwidth).findByText("The query reached the data limit")).toBeVisible();

@@ -24,7 +24,7 @@ export function emptyGuidance(filters: GlobalFilters, refetch: () => void): Empt
   return { label: "Refresh data", onAction: refetch };
 }
 
-/** Builds a link preserving the active global time/device filters and engineer view. */
+/** Builds a link preserving the active global time/device filters. */
 export function buildFilterHref(
   path: string,
   filters: GlobalFilters,
@@ -40,7 +40,6 @@ export function buildFilterHref(
   if (filters.devid) params.set("devid", filters.devid);
   if (filters.vd) params.set("vd", filters.vd);
   for (const [key, value] of Object.entries(extra ?? {})) params.set(key, value);
-  params.set("view", "eng");
   return `${path}?${params.toString()}`;
 }
 

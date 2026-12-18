@@ -684,7 +684,7 @@ test.describe("engineer core critical flows", () => {
     expect(url.searchParams.get("range")).toBe("6h");
     expect(url.searchParams.get("devid")).toBe("FGT-01");
     expect(url.searchParams.get("vd")).toBe("root");
-    expect(url.searchParams.get("view")).toBe("eng");
+    expect(url.searchParams.has("view")).toBe(false);
     await expect.poll(
       () =>
         requests.some(
@@ -709,7 +709,7 @@ test.describe("engineer core critical flows", () => {
     await setAuthedSession(page);
     await mockApi(page);
     const issues = trackConsole(page);
-    await page.goto("/traffic/raw-search?range=6h&view=eng");
+    await page.goto("/traffic/raw-search?range=6h");
 
     await page.getByLabel("Source IP").fill("10.10.20.15");
     await page.getByRole("button", { name: "Apply filters" }).click();
@@ -733,7 +733,7 @@ test.describe("engineer core critical flows", () => {
     await setAuthedSession(page);
     await mockApi(page);
     const issues = trackConsole(page);
-    await page.goto("/traffic/raw-search?range=6h&view=eng");
+    await page.goto("/traffic/raw-search?range=6h");
 
     await page.getByLabel("Source IP").fill("10.10.20.15");
     await page.getByRole("button", { name: "Apply filters" }).click();
@@ -760,7 +760,7 @@ test.describe("engineer core critical flows", () => {
     await setAuthedSession(page);
     const requests = await mockApi(page);
     const issues = trackConsole(page);
-    await page.goto("/traffic/endpoint-trace?range=6h&view=eng");
+    await page.goto("/traffic/endpoint-trace?range=6h");
 
     await page.getByLabel("MAC address").fill("not-a-mac");
     await page.getByRole("button", { name: "Trace endpoint" }).click();
@@ -794,7 +794,7 @@ test.describe("engineer core critical flows", () => {
     await setAuthedSession(page);
     const requests = await mockApi(page);
     const issues = trackConsole(page);
-    await page.goto("/system/config-audit?range=6h&view=eng");
+    await page.goto("/system/config-audit?range=6h");
 
     const table = page.getByRole("table", { name: "Configuration changes" });
     await expect(table).toBeVisible();
@@ -864,7 +864,7 @@ test.describe("engineer core critical flows", () => {
     await setAuthedSession(page);
     await mockApi(page);
     const issues = trackConsole(page);
-    await page.goto("/system/config-audit?range=6h&view=eng");
+    await page.goto("/system/config-audit?range=6h");
 
     await expect(page.getByRole("heading", { level: 1, name: "Config audit" })).toBeVisible();
     const more = page.getByRole("button", { name: "More filters" });
@@ -900,7 +900,7 @@ test.describe("engineer core responsive, console and accessibility", () => {
       await mockApi(page);
       const issues = trackConsole(page);
 
-      await page.goto("/traffic?range=6h&view=eng");
+      await page.goto("/traffic?range=6h");
       await expect(page.getByRole("heading", { level: 1, name: "Traffic & endpoint tracing" })).toBeVisible();
       if (width < 640) {
         await expect(page.getByTestId("data-table-mobile").first()).toBeVisible();
@@ -910,7 +910,7 @@ test.describe("engineer core responsive, console and accessibility", () => {
       await expect(page.getByRole("region", { name: "Traffic volume trend" }).getByRole("img", { name: /traffic volume trend/i })).toBeVisible();
       await expectNoHorizontalOverflow(page);
 
-      await page.goto("/traffic/raw-search?range=6h&view=eng");
+      await page.goto("/traffic/raw-search?range=6h");
       await expect(page.getByRole("heading", { level: 1, name: "Raw log search" })).toBeVisible();
       await page.getByRole("button", { name: "Apply filters" }).click();
       if (width < 640) {
@@ -920,7 +920,7 @@ test.describe("engineer core responsive, console and accessibility", () => {
       }
       await expectNoHorizontalOverflow(page);
 
-      await page.goto("/traffic/endpoint-trace?range=6h&view=eng&ip=10.20.30.40");
+      await page.goto("/traffic/endpoint-trace?range=6h&ip=10.20.30.40");
       await expect(page.getByRole("heading", { level: 1, name: "Endpoint trace" })).toBeVisible();
       if (width < 640) {
         await expect(page.getByTestId("data-table-mobile").first()).toBeVisible();
@@ -929,7 +929,7 @@ test.describe("engineer core responsive, console and accessibility", () => {
       }
       await expectNoHorizontalOverflow(page);
 
-      await page.goto("/system/config-audit?range=6h&view=eng");
+      await page.goto("/system/config-audit?range=6h");
       await expect(page.getByRole("heading", { level: 1, name: "Config audit" })).toBeVisible();
       if (width < 640) {
         await expect(page.getByTestId("data-table-mobile").first()).toBeVisible();
@@ -946,14 +946,14 @@ test.describe("engineer core responsive, console and accessibility", () => {
   const axePages: Array<{ name: string; path: string; prepare?: (page: Page) => Promise<void> }> = [
     {
       name: "traffic",
-      path: "/traffic?range=6h&view=eng",
+      path: "/traffic?range=6h",
       prepare: async (page) => {
         await expect(page.getByRole("table", { name: "Top talkers" })).toBeAttached();
       },
     },
     {
       name: "raw-search",
-      path: "/traffic/raw-search?range=6h&view=eng",
+      path: "/traffic/raw-search?range=6h",
       prepare: async (page) => {
         await page.getByLabel("Source IP").fill("10.10.20.15");
         await page.getByRole("button", { name: "Apply filters" }).click();
@@ -962,14 +962,14 @@ test.describe("engineer core responsive, console and accessibility", () => {
     },
     {
       name: "endpoint-trace",
-      path: "/traffic/endpoint-trace?range=6h&view=eng&ip=10.20.30.40",
+      path: "/traffic/endpoint-trace?range=6h&ip=10.20.30.40",
       prepare: async (page) => {
         await expect(page.getByRole("table", { name: "Endpoint trace results" })).toBeVisible();
       },
     },
     {
       name: "config-audit",
-      path: "/system/config-audit?range=6h&view=eng",
+      path: "/system/config-audit?range=6h",
       prepare: async (page) => {
         await expect(page.getByRole("table", { name: "Configuration changes" })).toBeVisible();
       },

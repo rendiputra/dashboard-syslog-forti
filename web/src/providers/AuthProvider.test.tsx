@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/lib/api/client";
-import { AuthProvider, useAuth, safeRedirectPath } from "./AuthProvider";
+import { AuthProvider, personaForRole, useAuth, safeRedirectPath } from "./AuthProvider";
 import { ProtectedRoute } from "@/components/layout/ProtectedRoute";
 
 function Probe() {
@@ -19,6 +19,15 @@ describe("safeRedirectPath (anti open-redirect)", () => {
     expect(safeRedirectPath("", "/executive")).toBe("/executive");
     expect(safeRedirectPath(null, "/executive")).toBe("/executive");
     expect(safeRedirectPath(undefined, "/traffic")).toBe("/traffic");
+  });
+});
+
+describe("personaForRole", () => {
+  it("derives persona strictly from the authenticated role", () => {
+    expect(personaForRole("executive")).toBe("executive");
+    expect(personaForRole("network_engineer")).toBe("engineer");
+    expect(personaForRole("admin")).toBe("engineer");
+    expect(personaForRole(undefined)).toBe("engineer");
   });
 });
 

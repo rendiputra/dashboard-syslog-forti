@@ -1,8 +1,5 @@
 import { useCallback, useMemo } from "react";
-import { useLocation, useSearchParams } from "react-router";
-import { useOptionalAuth } from "@/providers/AuthProvider";
-
-export type GlobalView = "exec" | "eng";
+import { useSearchParams } from "react-router";
 
 export type RangePreset = "15m" | "1h" | "6h" | "24h" | "7d" | "30d";
 
@@ -29,8 +26,6 @@ export interface GlobalFilters {
   site: string;
   devid: string;
   vd: string;
-  /** View mode from ?view=exec|eng (defaults by route/role). */
-  view: GlobalView;
   /** Auto-refresh seconds; 0 = Off. */
   refreshSeconds: RefreshInterval;
   /** Effective TanStack refresh interval: 0 in custom range mode (paused). */
@@ -40,7 +35,6 @@ export interface GlobalFilters {
   setSite: (site: string) => void;
   setDevid: (devid: string) => void;
   setVd: (vd: string) => void;
-  setView: (view: GlobalView) => void;
   setRefresh: (seconds: RefreshInterval) => void;
 }
 
@@ -55,6 +49,7 @@ function currentTimeMs(): number {
 
 /**
  * Single source of truth for global filters = URL search params.
+ * Frozen params: range, from, to, site, devid, vd, refresh.
  * - Bare URL (no range/from/to) behaves as the 24h sliding preset.
  * - Preset mode computes from/to dynamically on each render/fetch.
  * - Explicit from+to keeps custom range and pauses auto-refresh.
@@ -62,9 +57,6 @@ function currentTimeMs(): number {
  */
 export function useGlobalFilters(): GlobalFilters {
   const [params, setParams] = useSearchParams();
-  const location = useLocation();
-  const auth = useOptionalAuth();
-  const role = auth?.user?.role;
 
   const rangeRaw = params.get("range");
   const requestedPreset =
@@ -94,12 +86,6 @@ export function useGlobalFilters(): GlobalFilters {
     };
     // Explicit dependencies: URL param changes recompute; preset mode recomputes on each access.
   }, [fromParam, isPreset, rangePreset, toParam]);
-
-  const viewParam = params.get("view");
-  const explicitView: GlobalView | null =
-    viewParam === "exec" || viewParam === "eng" ? viewParam : null;
-  const defaultView: GlobalView = location.pathname === "/executive" ? "exec" : "eng";
-  const view: GlobalView = role === "executive" ? "exec" : (explicitView ?? defaultView);
 
   const refreshRaw = Number(params.get("refresh") ?? "0");
   const refreshSeconds: RefreshInterval =
@@ -174,15 +160,6 @@ export function useGlobalFilters(): GlobalFilters {
     [update],
   );
 
-  const setView = useCallback(
-    (nextView: GlobalView) => {
-      update((next) => {
-        next.set("view", nextView);
-      });
-    },
-    [update],
-  );
-
   const setRefresh = useCallback(
     (seconds: RefreshInterval) => {
       update((next) => {
@@ -201,7 +178,6 @@ export function useGlobalFilters(): GlobalFilters {
     site: params.get("site") ?? "",
     devid: params.get("devid") ?? "",
     vd: params.get("vd") ?? "",
-    view,
     refreshSeconds,
     effectiveRefreshSeconds: isPreset ? refreshSeconds : 0,
     setPreset,
@@ -209,7 +185,6 @@ export function useGlobalFilters(): GlobalFilters {
     setSite,
     setDevid,
     setVd,
-    setView,
     setRefresh,
   };
 }

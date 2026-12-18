@@ -18,7 +18,6 @@ interface AuthContextValue {
   hasSession: boolean;
   login: (username: string, password: string) => Promise<AuthUser>;
   logout: () => void;
-  setPersona: (p: Persona) => void;
   canAccess: (roles: Role[]) => boolean;
 }
 
@@ -48,15 +47,16 @@ export function defaultHomeFor(user: AuthUser, persona: Persona): string {
   return "/traffic";
 }
 
-function defaultPersonaFor(role: Role): Persona {
+/** Persona is strictly derived from the authenticated user's RBAC role. */
+export function personaForRole(role: Role | undefined): Persona {
   return role === "executive" ? "executive" : "engineer";
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [persona, setPersonaState] = useState<Persona>("engineer");
   const [ready, setReady] = useState(false);
   const loggingOutRef = useRef(false);
+  const persona = personaForRole(user?.role);
 
   const logout = useCallback(() => {
     if (loggingOutRef.current) return;
@@ -86,7 +86,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         const u: AuthUser = { id: me.id, username: me.username, role: me.role };
         setUser(u);
-        setPersonaState(defaultPersonaFor(u.role));
       } catch {
         tokenStore.clear();
         if (!cancelled) setUser(null);
@@ -106,21 +105,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const me = await api.get<MeResponse>("/auth/me");
     const u: AuthUser = { id: me.id, username: me.username, role: me.role };
     setUser(u);
-    setPersonaState(defaultPersonaFor(u.role));
     return u;
   }, []);
-
-  const setPersona = useCallback(
-    (p: Persona) => {
-      // The executive role can never enter engineer mode.
-      if (user?.role === "executive") {
-        setPersonaState("executive");
-        return;
-      }
-      setPersonaState(p);
-    },
-    [user?.role],
-  );
 
   const canAccess = useCallback(
     (roles: Role[]) => !!user && roles.includes(user.role),
@@ -128,8 +114,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, persona, ready, hasSession: ready && !!user, login, logout, setPersona, canAccess }),
-    [user, persona, ready, login, logout, setPersona, canAccess],
+    () => ({ user, persona, ready, hasSession: ready && !!user, login, logout, canAccess }),
+    [user, persona, ready, login, logout, canAccess],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

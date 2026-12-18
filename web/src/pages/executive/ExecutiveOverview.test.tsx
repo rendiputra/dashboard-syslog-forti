@@ -55,7 +55,7 @@ function AuthGate({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-function renderOverview(path = "/executive?view=exec&range=24h", token = "token-admin") {
+function renderOverview(path = "/executive?range=24h", token = "token-admin") {
   sessionStorage.setItem("fgt-token", token);
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
@@ -177,8 +177,13 @@ describe("ExecutiveOverviewPage", () => {
     const trendTable = within(trend).getByRole("table", {
       name: "Traffic volume (syslog-based) data table",
     });
+    expect(within(trendTable).getByRole("columnheader", { name: "Bucket" })).toBeVisible();
+    expect(within(trendTable).getByRole("columnheader", { name: "Device" })).toBeVisible();
     expect(within(trendTable).getByRole("columnheader", { name: "Sent" })).toBeVisible();
+    expect(within(trendTable).getByRole("columnheader", { name: "Received" })).toBeVisible();
+    expect(within(trendTable).getByRole("columnheader", { name: "Total" })).toBeVisible();
     expect(within(trendTable).getByText("400.00 MB")).toBeVisible();
+    expect(within(trendTable).getAllByText("FGT-01").length).toBeGreaterThan(0);
     await user.click(within(trend).getByRole("button", { name: "View as chart" }));
     expect(within(trend).queryByRole("table")).not.toBeInTheDocument();
 
@@ -248,7 +253,7 @@ describe("ExecutiveOverviewPage", () => {
       http.get("*/api/v1/traffic/sankey", slow(sankeyFixture())),
     );
 
-    renderOverview("/executive?view=eng&range=6h");
+    renderOverview("/executive?range=6h");
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "Engineer overview" }),
@@ -301,7 +306,7 @@ describe("ExecutiveOverviewPage", () => {
       ),
     );
 
-    renderOverview("/executive?view=eng&range=6h");
+    renderOverview("/executive?range=6h");
 
     const trend = await screen.findByRole("region", { name: "Traffic volume trend" });
     expect(await within(trend).findByText("The query took too long")).toBeVisible();
@@ -345,7 +350,7 @@ describe("ExecutiveOverviewPage", () => {
       ),
     );
 
-    renderOverview("/executive?view=eng&range=6h");
+    renderOverview("/executive?range=6h");
 
     const talkers = await screen.findByRole("region", { name: "Top talkers" });
     expect(await within(talkers).findByText("The query took too long")).toBeVisible();
@@ -370,7 +375,7 @@ describe("ExecutiveOverviewPage", () => {
       ),
     );
 
-    renderOverview("/executive?view=eng&range=6h");
+    renderOverview("/executive?range=6h");
 
     const summary = await screen.findByRole("region", { name: "Status summary" });
     expect(await within(summary).findByRole("alert")).toBeVisible();
@@ -410,7 +415,7 @@ describe("ExecutiveOverviewPage", () => {
         }),
       ),
     );
-    renderOverview("/executive?view=exec&range=6h");
+    renderOverview("/executive?range=6h");
     const posture = await screen.findByRole("region", { name: "Security & operational posture" });
     await within(posture).findByRole("heading", { name: "SD-WAN status" });
     expect(within(posture).getByText(/^Active healthcheck\./)).toBeVisible();
@@ -439,7 +444,7 @@ describe("ExecutiveOverviewPage", () => {
         }),
       ),
     );
-    renderOverview("/executive?view=eng&range=6h");
+    renderOverview("/executive?range=6h");
     const wan = await screen.findByRole("region", { name: "WAN utilization" });
     const table = await within(wan).findByRole("table", { name: "WAN interface utilization" });
     expect(within(table).getAllByText("wan1")).toHaveLength(1);
@@ -447,7 +452,7 @@ describe("ExecutiveOverviewPage", () => {
     expect(within(table).queryByText("0")).not.toBeInTheDocument();
   });
 
-  it("aggregates multi-device bandwidth rows into one point per bucket in the overview chart", async () => {
+  it("renders separate per-FortiGate series at the same bucket and keeps per-device table rows", async () => {
     const MIB = 1024 ** 2;
     server.use(
       http.get("*/api/v1/traffic/bandwidth", () =>
@@ -477,8 +482,10 @@ describe("ExecutiveOverviewPage", () => {
         }),
       ),
     );
-    renderOverview("/executive?view=exec&range=6h");
-    await screen.findByRole("region", { name: "Traffic volume trend" });
+    const user = userEvent.setup();
+    renderOverview("/executive?range=6h");
+    const trend = await screen.findByRole("region", { name: "Traffic volume trend" });
+    await within(trend).findByRole("img", { name: /traffic volume trend/i });
 
     let trendOption: Record<string, unknown> | undefined;
     await waitFor(() => {
@@ -486,7 +493,7 @@ describe("ExecutiveOverviewPage", () => {
         .map((call) => call[0] as Record<string, unknown>)
         .find((option) => {
           const series = option.series as Array<{ name?: string }> | undefined;
-          return Boolean(series?.some((item) => item.name === "Sent"));
+          return Boolean(series?.some((item) => item.name === "Sent (FGT-01)"));
         });
       expect(trendOption).toBeDefined();
     });
@@ -495,27 +502,77 @@ describe("ExecutiveOverviewPage", () => {
       name: string;
       data: Array<[number, number]>;
     }>;
+    expect(series.map((item) => item.name)).toEqual([
+      "Sent (FGT-01)",
+      "Sent (FGT-02)",
+      "Received (FGT-01)",
+      "Received (FGT-02)",
+      "Total (FGT-01)",
+      "Total (FGT-02)",
+    ]);
     for (const item of series) {
       expect(item.data).toHaveLength(1);
     }
-    expect(series[0]?.data[0]?.[1]).toBe(400 * MIB);
-    expect(series[1]?.data[0]?.[1]).toBe(700 * MIB);
-    expect(series[2]?.data[0]?.[1]).toBe(1100 * MIB);
+    expect(series[0]?.data[0]?.[1]).toBe(100 * MIB);
+    expect(series[1]?.data[0]?.[1]).toBe(300 * MIB);
+    expect(series[2]?.data[0]?.[1]).toBe(200 * MIB);
+    expect(series[3]?.data[0]?.[1]).toBe(500 * MIB);
+    expect(series[4]?.data[0]?.[1]).toBe(300 * MIB);
+    expect(series[5]?.data[0]?.[1]).toBe(800 * MIB);
+
+    const legend = trendOption?.legend as { type: string; data: string[]; top: number };
+    expect(legend.type).toBe("scroll");
+    expect(legend.top).toBe(0);
+    expect(legend.data).toEqual(series.map((item) => item.name));
+    const grid = trendOption?.grid as { top: number };
+    expect(grid.top).toBeGreaterThanOrEqual(48);
+
+    const tooltip = trendOption?.tooltip as { formatter: (params: unknown) => string };
+    const html = tooltip.formatter([
+      {
+        axisValue: new Date("2026-12-18T00:00:00.000Z").getTime(),
+        marker: "",
+        seriesName: "Sent (FGT-01)",
+        value: [new Date("2026-12-18T00:00:00.000Z").getTime(), 100 * MIB],
+      },
+      {
+        marker: "",
+        seriesName: "Sent (FGT-02)",
+        value: [new Date("2026-12-18T00:00:00.000Z").getTime(), 300 * MIB],
+      },
+    ]);
+    expect(html).toContain("Sent (FGT-01): 100.00 MB");
+    expect(html).toContain("Sent (FGT-02): 300.00 MB");
+
+    await user.click(within(trend).getByRole("button", { name: "View as table" }));
+    const table = within(trend).getByRole("table", {
+      name: "Traffic volume (syslog-based) data table",
+    });
+    expect(within(table).getByRole("columnheader", { name: "Bucket" })).toBeVisible();
+    expect(within(table).getByRole("columnheader", { name: "Device" })).toBeVisible();
+    expect(within(table).getAllByText("FGT-01").length).toBeGreaterThan(0);
+    expect(within(table).getAllByText("FGT-02").length).toBeGreaterThan(0);
+    expect(within(table).getByText("800.00 MB")).toBeVisible();
+    expect(within(table).getAllByText("300.00 MB")).toHaveLength(2);
+    expect(within(table).queryByText("400.00 MB")).not.toBeInTheDocument();
+    expect(within(table).queryByText("700.00 MB")).not.toBeInTheDocument();
   });
 
-  it("supports explicit ?view=exec for admin and does not render duplicate refresh controls in the page header", async () => {
+  it("derives persona from role: admin stays engineer even with ?view=exec and header has no duplicate refresh controls", async () => {
     renderOverview("/executive?view=exec&range=6h");
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Executive overview" }),
+      await screen.findByRole("heading", { level: 1, name: "Engineer overview" }),
     ).toBeVisible();
     expect(await screen.findByText("10.00 GB")).toBeVisible();
+    expect(screen.queryByText("Engineer view")).not.toBeInTheDocument();
+    expect(screen.queryByText("Executive view")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Refresh$/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Last updated:/)).not.toBeInTheDocument();
   });
 
   it("shows empty DataTable states with guidance actions in engineer view", async () => {
     mockEmptyFor15mOnly();
-    renderOverview("/executive?view=eng&range=15m");
+    renderOverview("/executive?range=15m");
 
     expect(await screen.findByText(/no wan interface data matched/i)).toBeVisible();
     expect(screen.getByText(/no source talkers matched/i)).toBeVisible();
@@ -527,7 +584,7 @@ describe("ExecutiveOverviewPage", () => {
 
   it("renders engineer dense tables, scan indicators, copy actions, click-to-filter and forensic links", async () => {
     const user = userEvent.setup();
-    const { container } = renderOverview("/executive?view=eng&range=6h");
+    const { container } = renderOverview("/executive?range=6h");
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "Engineer overview" }),
@@ -605,8 +662,8 @@ describe("ExecutiveOverviewPage", () => {
     expect(locationSearch().get("devid")).toBe("FGT-01");
   });
 
-  it("locks the executive role to the executive layout even when ?view=eng is requested", async () => {
-    renderOverview("/executive?view=eng&range=6h", "token-executive");
+  it("keeps executive role in the executive layout even when ?view=eng is requested", async () => {
+    renderOverview("/executive?range=6h", "token-executive");
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "Executive overview" }),

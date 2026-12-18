@@ -21,7 +21,6 @@ function useFiltersAndLocation() {
   return { filters: useGlobalFilters(), location: useLocation() };
 }
 
-
 describe("useGlobalFilters (sliding window)", () => {
   it("preset aktif: URL hanya ?range=, from/to dihitung dinamis dan bergeser", () => {
     const { result } = renderHook(() => useGlobalFilters(), {
@@ -98,39 +97,24 @@ describe("useGlobalFilters (sliding window)", () => {
     expect(result.current.from).toBe("2026-12-13T00:00:00.000Z");
   });
 
-  it("view default: /executive and explicit ?view=exec|eng with URL persistence", () => {
-    const defaultExecutive = renderHook(() => useGlobalFilters(), {
-      wrapper: wrapperAt("/executive"),
-    });
-    expect(defaultExecutive.result.current.view).toBe("exec");
-    expect(defaultExecutive.result.current.rangePreset).toBe("24h");
-    defaultExecutive.unmount();
-
-    const defaultEngineer = renderHook(() => useGlobalFilters(), {
-      wrapper: wrapperAt("/traffic"),
-    });
-    expect(defaultEngineer.result.current.view).toBe("eng");
-    defaultEngineer.unmount();
-
-    const explicit = renderHook(() => useGlobalFilters(), {
-      wrapper: wrapperAt("/traffic?range=6h&devid=FGT-01&view=exec"),
-    });
-    expect(explicit.result.current.view).toBe("exec");
-    expect(explicit.result.current.rangePreset).toBe("6h");
-    expect(explicit.result.current.devid).toBe("FGT-01");
-    explicit.unmount();
-  });
-
-  it("setView shares/restores via URL and preserves existing filters", () => {
+  it("exposes only the seven frozen filter params and ignores legacy ?view=", () => {
     const { result } = renderHook(() => useFiltersAndLocation(), {
-      wrapper: wrapperAt("/traffic?range=6h&devid=FGT-01&view=eng"),
+      wrapper: wrapperAt("/traffic?range=6h&site=Jakarta&devid=FGT-01&vd=root&refresh=60&view=exec"),
     });
-    expect(result.current.filters.view).toBe("eng");
-    act(() => result.current.filters.setView("exec"));
-    expect(result.current.filters.view).toBe("exec");
+    expect(result.current.filters.rangePreset).toBe("6h");
+    expect(result.current.filters.site).toBe("Jakarta");
+    expect(result.current.filters.devid).toBe("FGT-01");
+    expect(result.current.filters.vd).toBe("root");
+    expect(result.current.filters.refreshSeconds).toBe(60);
+    expect(result.current.filters).not.toHaveProperty("view");
+    expect(result.current.filters).not.toHaveProperty("setView");
+
+    act(() => result.current.filters.setPreset("24h"));
     const search = result.current.location.search;
-    expect(search).toContain("view=exec");
-    expect(search).toContain("range=6h");
+    expect(search).toContain("range=24h");
+    expect(search).toContain("site=Jakarta");
     expect(search).toContain("devid=FGT-01");
+    expect(search).toContain("vd=root");
+    expect(search).toContain("refresh=60");
   });
 });

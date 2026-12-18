@@ -36,7 +36,27 @@ const DEVICES = [
   },
 ];
 
-async function mockApi(page: Page) {
+function tallTalkerRows() {
+  return Array.from({ length: 60 }, (_, index) => ({
+    devid: index % 2 === 0 ? "FGT-01" : "FGT-02",
+    vd: "root",
+    srcip: `10.10.20.${index + 10}`,
+    user: "alice",
+    app: "Web browsing",
+    appcat: "Web",
+    apprisk: "medium",
+    dstcountry: "United States",
+    action: "accept",
+    sent_bytes: 420_000_000,
+    rcvd_bytes: 1_800_000_000,
+    closed_cnt: 1240,
+    uniq_dst_ips: 24,
+    uniq_dst_ports: 48,
+    scan_suspected: false,
+  }));
+}
+
+async function mockApi(page: Page, overrides: Record<string, unknown> = {}) {
   await page.addInitScript(() => {
     sessionStorage.setItem("fgt-token", "e2e-token");
   });
@@ -71,6 +91,8 @@ async function mockApi(page: Page) {
         geoip_city_available: false,
       };
     }
+
+    if (path in overrides) data = overrides[path];
 
     await route.fulfill({
       status: 200,
@@ -131,7 +153,7 @@ test.describe("responsive shell", () => {
     test(`${viewport.name} renders correct navigation chrome with zero horizontal overflow`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await mockApi(page);
-      await page.goto("/traffic?range=6h&view=eng");
+      await page.goto("/traffic?range=6h");
       await expect(page.locator("#main-content")).toBeVisible();
 
       const sidebar = page.getByRole("complementary", { name: "Sidebar", exact: true });
@@ -159,14 +181,66 @@ test.describe("responsive shell", () => {
         await expect(page.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
       }
 
+      await expect(page.getByRole("group", { name: "View" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Executive", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Engineer", exact: true })).toHaveCount(0);
       await expectNoHorizontalOverflow(page);
     });
   }
 
-  test("mobile Filters sheet opens and updates URL params; More sheet and Escape restore focus", async ({ page }) => {
+  for (const viewport of [
+    { name: "desktop 1440x900", width: 1440, height: 900 },
+    { name: "tablet 768x1024", width: 768, height: 1024 },
+  ]) {
+    test(`${viewport.name} sidebar stays pinned at top on scroll`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await mockApi(page, { "/traffic/talkers": tallTalkerRows() });
+      await page.goto("/traffic?range=6h");
+
+      const sidebar = page.getByRole("complementary", { name: "Sidebar", exact: true });
+      await expect(sidebar).toBeVisible();
+      await expect(
+        page.getByTestId("data-table-desktop").getByRole("table", { name: "Top talkers" }),
+      ).toBeVisible();
+
+      await page.evaluate(async () => {
+        window.scrollTo(0, 1200);
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      await page.waitForTimeout(100);
+
+      const metrics = await page.evaluate(() => {
+        const aside = document.querySelector('aside[aria-label="Sidebar"]');
+        if (!(aside instanceof HTMLElement)) return null;
+        const rect = aside.getBoundingClientRect();
+        const style = getComputedStyle(aside);
+        return {
+          top: rect.top,
+          bottom: rect.bottom,
+          innerHeight: window.innerHeight,
+          position: style.position,
+          topStyle: style.top,
+          scrollY: window.scrollY,
+          maxScroll: Math.max(0, document.documentElement.scrollHeight - window.innerHeight),
+        };
+      });
+      expect(metrics).not.toBeNull();
+      expect(metrics?.position).toBe("sticky");
+      expect(metrics?.topStyle).toBe("0px");
+      expect(metrics?.maxScroll).toBeGreaterThan(0);
+      expect(metrics?.scrollY).toBeGreaterThanOrEqual(
+        Math.min(1200, metrics?.maxScroll ?? 0) - 2,
+      );
+      expect(metrics?.top).toBe(0);
+      expect(metrics?.bottom).toBeLessThanOrEqual((metrics?.innerHeight ?? 0) + 1);
+      await expectNoHorizontalOverflow(page);
+    });
+  }
+
+  test("mobile Filters sheet opens and updates URL params; More sheet has no view switcher and Escape restores focus", async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await mockApi(page);
-    await page.goto("/traffic?view=eng");
+    await page.goto("/traffic");
     await expect(page.getByRole("navigation", { name: "Mobile primary navigation", exact: true })).toBeVisible();
 
     const filtersButton = page.getByRole("button", { name: "Filters", exact: true });
@@ -185,21 +259,22 @@ test.describe("responsive shell", () => {
     const moreDialog = page.getByRole("dialog", { name: "More" });
     await expect(moreDialog).toBeVisible();
     await expect(moreDialog.getByRole("link", { name: "Endpoint trace" })).toBeVisible();
+    await expect(moreDialog.getByRole("group", { name: "View" })).toHaveCount(0);
+    await expect(moreDialog.getByRole("button", { name: "Executive", exact: true })).toHaveCount(0);
+    await expect(moreDialog.getByRole("button", { name: "Engineer", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(moreDialog).toBeHidden();
     await expect(moreButton).toBeFocused();
   });
 
-  test("keyboard-only navigation: skip link, nav, view switch, theme toggle, filters and dropdown Escape", async ({ page }) => {
+  test("keyboard-only navigation: skip link, nav, theme toggle, filters and dropdown Escape", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
     await mockApi(page);
-    await page.goto("/traffic?view=eng");
+    await page.goto("/traffic");
     await expect(page.getByRole("navigation", { name: "Primary navigation", exact: true })).toBeVisible();
-    await expect(page.getByRole("group", { name: "View" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Engineer", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await expect(page.getByRole("group", { name: "View" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Executive", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Engineer", exact: true })).toHaveCount(0);
 
     await page.keyboard.press("Tab");
     const skip = await activeElementInfo(page);
@@ -214,12 +289,8 @@ test.describe("responsive shell", () => {
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/security/);
 
-    await page.goto("/traffic?view=eng");
+    await page.goto("/traffic");
     await expect(page.getByRole("navigation", { name: "Primary navigation", exact: true })).toBeVisible();
-
-    await tabUntil(page, /^Executive$/);
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/view=exec/);
 
     await tabUntil(page, /Switch to Dark theme/);
     await page.keyboard.press("Enter");
@@ -242,17 +313,17 @@ test.describe("responsive shell", () => {
     await expect(page.getByRole("listbox")).toBeHidden();
   });
 
-  test("URL share/restore preserves range, device, VDOM and view after reload", async ({ page }) => {
+  test("URL share/restore preserves range, device and VDOM after reload", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
     await mockApi(page);
-    const deepUrl = "/traffic?range=6h&devid=FGT-01&vd=root&view=exec";
+    const deepUrl = "/traffic?range=6h&devid=FGT-01&vd=root";
     await page.goto(deepUrl);
     await expect(page.getByRole("navigation", { name: "Primary navigation", exact: true })).toBeVisible();
 
     await expect(page.getByRole("combobox", { name: "Time range" })).toContainText("Last 6 hours");
     await expect(page.getByRole("combobox", { name: "Device" })).toContainText("FGT-01");
     await expect(page.getByRole("button", { name: "Remove VDOM: root filter" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Executive", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("group", { name: "View" })).toHaveCount(0);
     await page.getByRole("button", { name: "More filters" }).click();
     await expect(page.getByRole("combobox", { name: "VDOM" })).toContainText("root");
 
@@ -261,17 +332,15 @@ test.describe("responsive shell", () => {
     await expect(page.getByRole("combobox", { name: "Time range" })).toContainText("Last 6 hours");
     await expect(page.getByRole("combobox", { name: "Device" })).toContainText("FGT-01");
     await expect(page.getByRole("button", { name: "Remove VDOM: root filter" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Executive", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(page).toHaveURL(/range=6h/);
     await expect(page).toHaveURL(/devid=FGT-01/);
     await expect(page).toHaveURL(/vd=root/);
-    await expect(page).toHaveURL(/view=exec/);
   });
 
   test("axe scan on the shell reports zero serious/critical violations in Light and Dark themes", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await mockApi(page);
-    await page.goto("/traffic?view=eng");
+    await page.goto("/traffic");
     await expect(page.getByRole("navigation", { name: "Primary navigation", exact: true })).toBeVisible();
 
     expect(await axeShellViolations(page)).toEqual([]);

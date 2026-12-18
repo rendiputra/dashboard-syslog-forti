@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { Link, NavLink, useNavigate, useSearchParams } from "react-router";
+import { useState, type ReactNode } from "react";
+import { Link, NavLink, useNavigate } from "react-router";
 import {
   Activity,
   BellRing,
@@ -20,9 +20,8 @@ import {
   Wifi,
   type LucideIcon,
 } from "lucide-react";
-import { useAuth, type Persona } from "@/providers/AuthProvider";
+import { useAuth } from "@/providers/AuthProvider";
 import { useTheme } from "@/providers/ThemeProvider";
-import { useGlobalFilters } from "@/hooks/useGlobalFilters";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { Role } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
@@ -72,46 +71,6 @@ const MOBILE_PRIMARY_PATHS: Record<Role, readonly string[]> = {
   network_engineer: ["/traffic", "/security", "/vpn", "/sdwan"],
   admin: ["/traffic", "/security", "/vpn", "/sdwan"],
 };
-
-interface ViewSwitcherProps {
-  view: "exec" | "eng";
-  onChange: (view: "exec" | "eng") => void;
-  className?: string;
-}
-
-function ViewSwitcher({ view, onChange, className }: ViewSwitcherProps) {
-  return (
-    <div
-      className={cn(
-        "flex items-center gap-1 rounded-md border border-border bg-card p-1",
-        className,
-      )}
-      role="group"
-      aria-label="View"
-    >
-      <Button
-        type="button"
-        size="sm"
-        variant={view === "exec" ? "default" : "ghost"}
-        aria-pressed={view === "exec"}
-        onClick={() => onChange("exec")}
-        className="min-h-11"
-      >
-        Executive
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant={view === "eng" ? "default" : "ghost"}
-        aria-pressed={view === "eng"}
-        onClick={() => onChange("eng")}
-        className="min-h-11"
-      >
-        Engineer
-      </Button>
-    </div>
-  );
-}
 
 function ThemeButton({ className, withLabel = false }: { className?: string; withLabel?: boolean }) {
   const { theme, toggle } = useTheme();
@@ -166,29 +125,12 @@ function SidebarLink({ item, collapsed = false, onNavigate }: DashboardLinkProps
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, persona, setPersona, logout } = useAuth();
+  const { user, logout } = useAuth();
   const { theme } = useTheme();
-  const filters = useGlobalFilters();
-  const { view, setView } = filters;
-  const [searchParams] = useSearchParams();
-  const rawView = searchParams.get("view");
   const navigate = useNavigate();
   const isCompactViewport = useMediaQuery("(max-width: 1023px)");
   const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null);
   const collapsed = userCollapsed ?? isCompactViewport;
-
-  const canSwitchView = user?.role === "admin" || user?.role === "network_engineer";
-
-  useEffect(() => {
-    if (!user) return;
-    if (user.role === "executive") {
-      if (rawView !== "exec") setView("exec");
-      if (persona !== "executive") setPersona("executive");
-      return;
-    }
-    const nextPersona: Persona = view === "exec" ? "executive" : "engineer";
-    if (persona !== nextPersona) setPersona(nextPersona);
-  }, [persona, rawView, setPersona, setView, user, view]);
 
   if (!user) return <>{children}</>;
 
@@ -205,16 +147,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const roleLabel =
     user.role === "network_engineer" ? "Engineer" : user.role === "admin" ? "Admin" : "Executive";
 
-  function onViewChange(nextView: "exec" | "eng") {
-    if (!canSwitchView) return;
-    setView(nextView);
-    setPersona(nextView === "exec" ? "executive" : "engineer");
-  }
-
-  const homePath = view === "exec" ? "/executive" : "/traffic";
+  const homePath = user.role === "executive" ? "/executive" : "/traffic";
 
   return (
-    <div className="flex min-h-screen w-full bg-background">
+    <div className="flex min-h-screen w-full overflow-x-clip bg-background">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-primary-foreground"
@@ -225,7 +161,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside
         aria-label="Sidebar"
         className={cn(
-          "hidden h-screen shrink-0 flex-col border-r border-border bg-card transition-colors duration-200 ease-standard sm:flex",
+          "sticky top-0 hidden h-dvh shrink-0 self-start flex-col overflow-y-auto border-r border-border bg-card transition-colors duration-200 ease-standard sm:flex",
           collapsed ? "w-16" : "w-64",
         )}
       >
@@ -274,16 +210,21 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <Separator />
 
-        <nav className="flex-1 space-y-2 overflow-y-auto px-2 py-3" aria-label="Primary navigation">
+        <nav
+          className="min-h-0 flex-1 space-y-2 overflow-y-auto px-2 py-3"
+          aria-label="Primary navigation"
+        >
           {visibleNav.map((item) => (
             <SidebarLink key={item.to} item={item} collapsed={collapsed} />
           ))}
         </nav>
 
-        <Separator />
-        <p className={cn("px-3 py-3 text-xs text-muted-foreground", collapsed && "sr-only")}>
-          100% Passive Syslog · UDP 5142
-        </p>
+        <div className="mt-auto">
+          <Separator />
+          <p className={cn("px-3 py-3 text-xs text-muted-foreground", collapsed && "sr-only")}>
+            100% Passive Syslog · UDP 5142
+          </p>
+        </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -294,11 +235,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             FortiGate Syslog
           </Link>
-          {canSwitchView ? (
-            <div className="hidden flex-wrap items-center gap-3 sm:flex">
-              <ViewSwitcher view={view} onChange={onViewChange} />
-            </div>
-          ) : null}
           <div className="ml-auto hidden items-center gap-2 sm:flex">
             <ThemeButton />
             <DropdownMenu>
@@ -371,13 +307,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           </SheetTrigger>
           <SheetContent side="bottom" title="More" description="Navigation and display settings.">
             <div className="space-y-4">
-              {canSwitchView ? (
-                <ViewSwitcher
-                  view={view}
-                  onChange={onViewChange}
-                  className="w-full justify-between"
-                />
-              ) : null}
               <ThemeButton withLabel className="w-full" />
               <div className="space-y-2">
                 <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">

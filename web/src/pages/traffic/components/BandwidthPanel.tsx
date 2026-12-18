@@ -27,18 +27,20 @@ function buildBandwidthTable(rows: BandwidthRow[], groupBy: BandwidthGroupBy): C
   const aggregated = aggregateBandwidthRows(rows, groupBy);
   return {
     columns: [
-      { key: "time", label: "Time" },
+      { key: "bucket", label: "Bucket" },
+      { key: "device", label: "Device" },
       ...(groupBy === "vwlname" ? [{ key: "vwlname", label: "SD-WAN rule" }] : []),
       { key: "sent", label: "Sent", align: "right" },
       { key: "received", label: "Received", align: "right" },
-      { key: "volume", label: "Volume", align: "right" },
+      { key: "total", label: "Total", align: "right" },
     ],
     rows: aggregated.map((row) => ({
-      time: formatBandwidthBucketLabel(row.bucket),
-      ...(groupBy === "vwlname" ? { vwlname: row.vwlname || "—" } : {}),
+      bucket: formatBandwidthBucketLabel(row.bucket),
+      device: row.deviceKey,
+      ...(groupBy === "vwlname" ? { vwlname: row.vwlnameLabel || "—" } : {}),
       sent: formatBytes(row.sent_bytes),
       received: formatBytes(row.rcvd_bytes),
-      volume: formatBytes(row.sent_bytes + row.rcvd_bytes),
+      total: formatBytes(row.sent_bytes + row.rcvd_bytes),
     })),
   };
 }
@@ -126,8 +128,10 @@ export function BandwidthPanel({
           <BandwidthTrendChart rows={query.data ?? []} groupBy={groupBy} />
           {groupBy === "vwlname" && (query.data?.length ?? 0) > 0 ? (
             <p className="text-xs text-muted-foreground text-pretty">
-              Rows are grouped by SD-WAN rule (vwlname) and time bucket; multiple devices per
-              bucket are summed, giving {formatNumber(query.data?.length ?? 0)} input rows.
+              Rows are grouped by SD-WAN rule (vwlname) and device per time bucket; rules shared
+              by multiple devices are labeled with the device, giving{" "}
+              {formatNumber(query.data?.length ?? 0)} input rows. Chart lines remain separate per
+              FortiGate.
             </p>
           ) : null}
         </div>

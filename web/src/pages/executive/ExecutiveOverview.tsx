@@ -32,7 +32,6 @@ import {
   formatBandwidthBucketLabel,
 } from "@/lib/charts/bandwidth";
 import { countryPresentation } from "../traffic/traffic-utils";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { ChartCard, type ChartTableData } from "@/components/primitives/ChartCard";
@@ -145,7 +144,6 @@ function buildFilterHref(
   if (filters.devid) params.set("devid", filters.devid);
   if (filters.vd) params.set("vd", filters.vd);
   for (const [key, value] of Object.entries(extra ?? {})) params.set(key, value);
-  params.set("view", "eng");
   return `${path}?${params.toString()}`;
 }
 
@@ -174,13 +172,15 @@ function buildTrendTable(rows: BandwidthRow[]): ChartTableData {
   const aggregated = aggregateBandwidthRows(rows, "");
   return {
     columns: [
-      { key: "time", label: "Time" },
+      { key: "bucket", label: "Bucket" },
+      { key: "device", label: "Device" },
       { key: "sent", label: "Sent", align: "right" },
       { key: "received", label: "Received", align: "right" },
       { key: "total", label: "Total", align: "right" },
     ],
     rows: aggregated.map((row) => ({
-      time: formatBandwidthBucketLabel(row.bucket),
+      bucket: formatBandwidthBucketLabel(row.bucket),
+      device: row.deviceKey,
       sent: formatBytes(row.sent_bytes),
       received: formatBytes(row.rcvd_bytes),
       total: formatBytes(row.sent_bytes + row.rcvd_bytes),
@@ -668,7 +668,7 @@ function ExecSummaryPanel<T>({
 
 export function ExecutiveOverviewPage() {
   const filters = useGlobalFilters();
-  const { canAccess } = useAuth();
+  const { canAccess, persona } = useAuth();
 
   const overview = useExecutiveOverview(filters);
   const trend = useBandwidth(filters);
@@ -676,8 +676,7 @@ export function ExecutiveOverviewPage() {
   const destinations = useDestinations(filters, 20);
   const sankey = useSankey(filters, 50);
 
-  const canUseEngineerView = canAccess(["admin", "network_engineer"]);
-  const isEngineer = filters.view === "eng" && canUseEngineerView;
+  const isEngineer = persona === "engineer";
   const data = overview.data;
   const overviewEmpty = data ? overviewIsEmpty(data) : false;
 
@@ -739,14 +738,7 @@ export function ExecutiveOverviewPage() {
       <PageHeader
         title={title}
         subtitle={subtitle}
-        metadata={
-          <>
-            <Badge variant="secondary" className="min-h-11 px-3">
-              {isEngineer ? "Engineer view" : "Executive view"}
-            </Badge>
-            <MetricMethodologyBadge />
-          </>
-        }
+        metadata={<MetricMethodologyBadge />}
       />
 
       <Section

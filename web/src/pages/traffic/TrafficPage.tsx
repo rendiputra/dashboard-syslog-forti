@@ -9,7 +9,6 @@ import {
   useServices,
   useTalkers,
 } from "@/lib/api/moduleQueries";
-import { Badge } from "@/components/ui/badge";
 import { MetricMethodologyBadge } from "@/components/primitives/MetricMethodologyBadge";
 import { PageHeader } from "@/components/primitives/PageHeader";
 import { BandwidthPanel, type BandwidthGroupBy } from "./components/BandwidthPanel";
@@ -23,11 +22,10 @@ export { filteredPolicies } from "./traffic-utils";
 
 export function TrafficPage() {
   const filters = useGlobalFilters();
-  const { user } = useAuth();
+  const { persona } = useAuth();
   const [groupBy, setGroupBy] = useState<BandwidthGroupBy>("");
 
-  const canUseEngineerView = user?.role === "admin" || user?.role === "network_engineer";
-  const isEngineer = filters.view === "eng" && canUseEngineerView;
+  const isEngineer = persona === "engineer";
 
   const bandwidth = useBandwidth(filters, groupBy || undefined);
   const talkers = useTalkers(filters, 20);
@@ -41,14 +39,7 @@ export function TrafficPage() {
       <PageHeader
         title="Traffic & endpoint tracing"
         subtitle="Syslog-based traffic volume, top talkers, destinations, services, flows, and policy hygiene for the selected range."
-        metadata={
-          <>
-            <Badge variant="secondary" className="min-h-11 px-3">
-              {isEngineer ? "Engineer view" : "Executive view"}
-            </Badge>
-            <MetricMethodologyBadge />
-          </>
-        }
+        metadata={<MetricMethodologyBadge />}
       />
 
       <BandwidthPanel

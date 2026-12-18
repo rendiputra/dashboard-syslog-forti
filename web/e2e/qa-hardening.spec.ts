@@ -383,8 +383,8 @@ test.describe("QA hardening: reduced motion, keyboard, landmarks, design-system 
     await setSession(page);
     await mockApi(page);
     const issues = trackConsole(page);
-    await page.goto("/executive?range=6h&view=exec");
-    await expect(page.getByRole("heading", { level: 1, name: "Executive overview" })).toBeVisible();
+    await page.goto("/executive?range=6h");
+    await expect(page.getByRole("heading", { level: 1, name: "Engineer overview" })).toBeVisible();
     await expect(page.getByRole("table", { name: "WAN interface utilization" })).toBeVisible();
 
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -447,7 +447,7 @@ test.describe("QA hardening: reduced motion, keyboard, landmarks, design-system 
     await page.setViewportSize({ width: 1280, height: 900 });
     await mockApi(page);
     const issues = trackConsole(page);
-    await page.goto("/login?redirect=%2Fexecutive%3Fview%3Dexec");
+    await page.goto("/login?redirect=%2Fexecutive%3Frange%3D6h");
     await expect(
       page.getByRole("heading", { level: 1, name: "FortiGate Syslog Dashboard" }),
     ).toBeVisible();
@@ -479,8 +479,8 @@ test.describe("QA hardening: reduced motion, keyboard, landmarks, design-system 
     expect(submit.name).toBe("Sign in");
     await page.keyboard.press("Enter");
 
-    await expect(page).toHaveURL(/\/executive\?view=exec/);
-    await expect(page.getByRole("heading", { level: 1, name: "Executive overview" })).toBeVisible();
+    await expect(page).toHaveURL(/\/executive\?range=6h/);
+    await expect(page.getByRole("heading", { level: 1, name: "Engineer overview" })).toBeVisible();
     await page.waitForTimeout(100);
     expect(issues).toEqual([]);
   });
@@ -495,8 +495,8 @@ test.describe("QA hardening: reduced motion, keyboard, landmarks, design-system 
     const routes = [
       {
         name: "executive",
-        path: "/executive?range=6h&view=exec",
-        heading: "Executive overview",
+        path: "/executive?range=6h",
+        heading: "Engineer overview",
         prepare: async (target: Page) => {
           await expect(target.getByRole("table", { name: "WAN interface utilization" })).toBeVisible();
         },
@@ -504,7 +504,7 @@ test.describe("QA hardening: reduced motion, keyboard, landmarks, design-system 
       },
       {
         name: "traffic",
-        path: "/traffic?range=6h&view=eng",
+        path: "/traffic?range=6h",
         heading: "Traffic & endpoint tracing",
         prepare: async (target: Page) => {
           await expect(target.getByRole("table", { name: "Top talkers" })).toBeVisible();
@@ -513,7 +513,7 @@ test.describe("QA hardening: reduced motion, keyboard, landmarks, design-system 
       },
       {
         name: "security",
-        path: "/security?range=6h&view=eng",
+        path: "/security?range=6h",
         heading: "Security & UTM",
         prepare: async (target: Page) => {
           await expect(target.getByRole("table", { name: "UTM summary" })).toBeVisible();
@@ -525,7 +525,7 @@ test.describe("QA hardening: reduced motion, keyboard, landmarks, design-system 
       },
       {
         name: "health",
-        path: "/system/health?range=6h&view=eng",
+        path: "/system/health?range=6h",
         heading: "Device health",
         prepare: async (target: Page) => {
           await expect(target.getByRole("table", { name: "Latest health per device" })).toBeVisible();
@@ -534,7 +534,7 @@ test.describe("QA hardening: reduced motion, keyboard, landmarks, design-system 
       },
       {
         name: "config-audit",
-        path: "/system/config-audit?range=6h&view=eng",
+        path: "/system/config-audit?range=6h",
         heading: "Config audit",
         prepare: async (target: Page) => {
           await expect(target.getByRole("table", { name: "Configuration changes" })).toBeVisible();
@@ -636,7 +636,7 @@ test.describe("QA hardening: reduced motion, keyboard, landmarks, design-system 
     await setSession(page);
     await mockApi(page);
     const issues = trackConsole(page);
-    await page.goto("/traffic?range=6h&view=eng");
+    await page.goto("/traffic?range=6h");
     await expect(
       page.getByRole("heading", { level: 1, name: "Traffic & endpoint tracing" }),
     ).toBeVisible();
@@ -718,7 +718,7 @@ test.describe("QA hardening: touch-target audit", () => {
         target.locator(`[data-testid="${width < 640 ? "data-table-mobile" : "data-table-desktop"}"]`);
       const routes = [
         {
-          path: "/executive?range=6h&view=exec",
+          path: "/executive?range=6h",
           prepare: async (target: Page) => {
             await expect(
               tableLocator(target).filter({ hasText: "Jakarta HQ — Primary ISP" }).first(),
@@ -726,13 +726,13 @@ test.describe("QA hardening: touch-target audit", () => {
           },
         },
         {
-          path: "/traffic?range=6h&view=eng",
+          path: "/traffic?range=6h",
           prepare: async (target: Page) => {
             await expect(tableLocator(target).filter({ hasText: "10.10.20.15" }).first()).toBeVisible();
           },
         },
         {
-          path: "/security?range=6h&view=eng",
+          path: "/security?range=6h",
           prepare: async (target: Page) => {
             await expect(
               target.getByRole("img", { name: "World choropleth map of threats by country" }),
@@ -741,7 +741,7 @@ test.describe("QA hardening: touch-target audit", () => {
           },
         },
         {
-          path: "/system/health?range=6h&view=eng",
+          path: "/system/health?range=6h",
           prepare: async (target: Page) => {
             await expect(
               target.getByRole("img", {
@@ -752,7 +752,7 @@ test.describe("QA hardening: touch-target audit", () => {
           },
         },
         {
-          path: "/system/config-audit?range=6h&view=eng",
+          path: "/system/config-audit?range=6h",
           prepare: async (target: Page) => {
             await expect(
               tableLocator(target).filter({ hasText: "firewall.policy" }).first(),

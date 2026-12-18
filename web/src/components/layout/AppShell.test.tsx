@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -62,10 +62,18 @@ describe("AppShell", () => {
     document.documentElement.classList.remove("dark");
   });
 
-  it("renders semantic landmarks, skip link and responsive navigation shells", async () => {
-    const { container } = renderShell("/traffic?range=6h&view=eng");
-    await screen.findByRole("complementary", { name: "Sidebar" });
+  it("renders semantic landmarks, sticky sidebar, skip link and responsive navigation shells", async () => {
+    const { container } = renderShell("/traffic?range=6h");
+    const sidebar = await screen.findByRole("complementary", { name: "Sidebar" });
 
+    expect(sidebar).toHaveClass(
+      "sticky",
+      "top-0",
+      "self-start",
+      "h-dvh",
+      "shrink-0",
+      "overflow-y-auto",
+    );
     expect(screen.getByRole("banner")).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Primary navigation" })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Mobile primary navigation" })).toBeInTheDocument();
@@ -76,6 +84,12 @@ describe("AppShell", () => {
     expect(main).toHaveAttribute("tabindex", "-1");
     expect(screen.getByText("Page content")).toBeVisible();
 
+    const primaryNav = screen.getByRole("navigation", { name: "Primary navigation" });
+    expect(within(primaryNav).getByRole("link", { name: "Overview" })).toHaveAttribute(
+      "href",
+      "/executive",
+    );
+
     const mobileNav = screen.getByRole("navigation", { name: "Mobile primary navigation" });
     expect(within(mobileNav).getByRole("link", { name: "Traffic" })).toBeInTheDocument();
     expect(within(mobileNav).getByRole("link", { name: "Security" })).toBeInTheDocument();
@@ -85,67 +99,48 @@ describe("AppShell", () => {
     await expectNoSeriousOrCriticalAxeViolations(container);
   });
 
-  it("renders the desktop View switcher, switches ?view=exec|eng, syncs persona and names the sidebar link Overview", async () => {
-    const user = userEvent.setup();
-    renderShell("/traffic?range=6h&view=eng");
+  it("has no Executive/Engineer view switcher for admin and derives engineer persona from role", async () => {
+    renderShell("/traffic?range=6h&view=exec");
     await screen.findByRole("complementary", { name: "Sidebar" });
 
-    const primaryNav = screen.getByRole("navigation", { name: "Primary navigation" });
-    expect(within(primaryNav).getByRole("link", { name: "Overview" })).toHaveAttribute(
-      "href",
-      "/executive",
-    );
-
-    const viewGroup = screen.getByRole("group", { name: "View" });
-    expect(within(viewGroup).getByRole("button", { name: "Executive" })).toHaveClass("min-h-11");
-    expect(within(viewGroup).getByRole("button", { name: "Engineer" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(screen.queryByRole("group", { name: "View" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Executive" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Engineer" })).not.toBeInTheDocument();
     expect(screen.getByTestId("persona")).toHaveTextContent("engineer");
-
-    await user.click(within(viewGroup).getByRole("button", { name: "Executive" }));
     expect(screen.getByTestId("location")).toHaveTextContent("/traffic?range=6h&view=exec");
-    await waitFor(() => expect(screen.getByTestId("persona")).toHaveTextContent("executive"));
-
-    await user.click(within(viewGroup).getByRole("button", { name: "Engineer" }));
-    expect(screen.getByTestId("location")).toHaveTextContent("/traffic?range=6h&view=eng");
-    await waitFor(() => expect(screen.getByTestId("persona")).toHaveTextContent("engineer"));
   });
 
-  it("renders the View switcher for network_engineer role", async () => {
+  it("derives engineer persona for network_engineer role with no view switcher", async () => {
     renderShell("/traffic?range=6h", "network_engineer");
     await screen.findByRole("complementary", { name: "Sidebar" });
 
-    expect(screen.getByRole("group", { name: "View" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Engineer" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(screen.queryByRole("group", { name: "View" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Executive" })).not.toBeInTheDocument();
     expect(screen.getByTestId("persona")).toHaveTextContent("engineer");
   });
 
-  it("locks executive role to Executive view and normalizes ?view=eng without switcher controls", async () => {
+  it("derives executive persona from executive role and has no view switcher", async () => {
     renderShell("/traffic?view=eng", "executive");
     await screen.findByRole("complementary", { name: "Sidebar" });
 
     expect(screen.queryByRole("group", { name: "View" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Executive" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Engineer" })).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("view=exec"));
     expect(screen.getByTestId("persona")).toHaveTextContent("executive");
   });
 
-  it("opens the mobile More sheet with secondary links, view switcher, theme and sign out", async () => {
+  it("opens the mobile More sheet with secondary links, theme and sign out but no view switcher", async () => {
     const user = userEvent.setup();
-    renderShell("/traffic?view=eng");
+    renderShell("/traffic");
     await screen.findByRole("complementary", { name: "Sidebar" });
 
     await user.click(screen.getByRole("button", { name: "More" }));
     const dialog = await screen.findByRole("dialog", { name: "More" });
     expect(within(dialog).getByRole("link", { name: "Endpoint trace" })).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: "Alert rules" })).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Executive" })).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Engineer" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("group", { name: "View" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Executive" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Engineer" })).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
 
     const themeButton = within(dialog).getByRole("button", { name: "Switch to Dark theme" });

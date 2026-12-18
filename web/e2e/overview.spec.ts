@@ -399,7 +399,7 @@ test.describe("login flow and accessibility", () => {
   test("invalid credentials show inline English error, then valid login follows redirect", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await mockApi(page);
-    await page.goto("/login?redirect=%2Fexecutive%3Fview%3Dexec");
+    await page.goto("/login?redirect=%2Fexecutive%3Frange%3D6h");
 
     await expect(
       page.getByRole("heading", { level: 1, name: "FortiGate Syslog Dashboard" }),
@@ -421,9 +421,9 @@ test.describe("login flow and accessibility", () => {
     await page.getByLabel("Password").fill("secret");
     await page.getByRole("button", { name: "Sign in" }).click();
 
-    await expect(page).toHaveURL(/\/executive\?view=exec/);
+    await expect(page).toHaveURL(/\/executive\?range=6h/);
     await expect(
-      page.getByRole("heading", { level: 1, name: "Executive overview" }),
+      page.getByRole("heading", { level: 1, name: "Engineer overview" }),
     ).toBeVisible();
     await expect(page.getByText("10.00 GB")).toBeVisible();
     await expectNoHorizontalOverflow(page);
@@ -455,7 +455,7 @@ test.describe("overview responsive breakpoints", () => {
       });
       await setAuthedSession(page);
       await mockApi(page);
-      await page.goto("/executive?view=eng&range=6h");
+      await page.goto("/executive?range=6h");
 
       await expect(
         page.getByRole("heading", { level: 1, name: "Engineer overview" }),
@@ -518,7 +518,7 @@ test.describe("overview data states, chart alternatives and personas", () => {
       "/traffic/sankey": (route) => delayed(route, sankeyFixture()),
     });
 
-    await page.goto("/executive?view=exec&range=6h");
+    await page.goto("/executive?range=6h");
     await expect(
       page.getByRole("heading", { level: 1, name: "Executive overview" }),
     ).toBeVisible();
@@ -556,7 +556,7 @@ test.describe("overview data states, chart alternatives and personas", () => {
         fulfillJson(route, isShortRange(url) ? { nodes: [], links: [] } : sankeyFixture()),
     });
 
-    await page.goto("/executive?view=exec&range=15m");
+    await page.goto("/executive?range=15m");
     await expect(page.getByText(/no device telemetry arrived in this range/i)).toBeVisible();
     await expect(page.getByText(/no wan interface data matched/i)).toBeVisible();
     const trend = page.getByRole("region", { name: "Traffic volume trend" });
@@ -586,7 +586,7 @@ test.describe("overview data states, chart alternatives and personas", () => {
       },
     });
 
-    await page.goto("/executive?view=exec&range=6h");
+    await page.goto("/executive?range=6h");
     const trend = page.getByRole("region", { name: "Traffic volume trend" });
     await expect(trend.getByText("The query took too long")).toBeVisible({ timeout: 8000 });
     await expect(
@@ -617,7 +617,7 @@ test.describe("overview data states, chart alternatives and personas", () => {
         fulfillError(route, "clickhouse_timeout", "talkers deadline exceeded", 504),
     });
 
-    await page.goto("/executive?view=eng&range=6h");
+    await page.goto("/executive?range=6h");
     await expect(page.getByText("10.00 GB")).toBeVisible();
     const talkers = page.getByRole("region", { name: "Top talkers" });
     await expect(talkers.getByText("The query took too long")).toBeVisible({ timeout: 8000 });
@@ -638,51 +638,32 @@ test.describe("overview data states, chart alternatives and personas", () => {
     ).toBeVisible();
   });
 
-  test("desktop View switcher switches executive and engineer views for admin while executive stays locked", async ({ page, context }) => {
+  test("role strictly determines persona with zero Executive/Engineer view switcher", async ({ page, context }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await setAuthedSession(page, "token-admin");
     await mockApi(page);
-    await page.goto("/executive?view=exec&range=6h");
+    await page.goto("/executive?range=6h");
 
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Executive overview" }),
-    ).toBeVisible();
-    const viewGroup = page.getByRole("group", { name: "View" });
-    await expect(viewGroup).toBeVisible();
-    await expect(viewGroup.getByRole("button", { name: "Executive", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await expect(viewGroup.getByRole("button", { name: "Engineer", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-    await expect(page.getByRole("region", { name: "Forensic shortcuts" })).toHaveCount(0);
-    await expect(
-      page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Overview", exact: true }),
-    ).toHaveAttribute("href", "/executive");
-
-    await viewGroup.getByRole("button", { name: "Engineer", exact: true }).click();
-    await expect(page).toHaveURL(/view=eng/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Engineer overview" }),
     ).toBeVisible();
     await expect(page.getByText("10.00 GB")).toBeVisible();
     await expect(page.getByRole("region", { name: "Forensic shortcuts" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Copy source IP" }).first()).toBeVisible();
-
-    await viewGroup.getByRole("button", { name: "Executive", exact: true }).click();
-    await expect(page).toHaveURL(/view=exec/);
+    await expect(page.getByRole("group", { name: "View" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Executive", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Engineer", exact: true })).toHaveCount(0);
+    await expect(page.getByText("Engineer view", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Executive view", { exact: true })).toHaveCount(0);
     await expect(
-      page.getByRole("heading", { level: 1, name: "Executive overview" }),
-    ).toBeVisible();
-    await expect(page.getByRole("region", { name: "Forensic shortcuts" })).toHaveCount(0);
+      page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Overview", exact: true }),
+    ).toHaveAttribute("href", "/executive");
 
     const executivePage = await context.newPage();
     await executivePage.setViewportSize({ width: 1440, height: 900 });
     await setAuthedSession(executivePage, "token-executive");
     await mockApi(executivePage);
-    await executivePage.goto("/executive?view=eng&range=6h");
+    await executivePage.goto("/executive?range=6h");
 
     await expect(
       executivePage.getByRole("heading", { level: 1, name: "Executive overview" }),
@@ -690,15 +671,29 @@ test.describe("overview data states, chart alternatives and personas", () => {
     await expect(executivePage.getByText("10.00 GB")).toBeVisible();
     await expect(executivePage.getByRole("region", { name: "Forensic shortcuts" })).toHaveCount(0);
     await expect(executivePage.getByRole("group", { name: "View" })).toHaveCount(0);
+    await expect(executivePage.getByRole("button", { name: "Executive", exact: true })).toHaveCount(0);
     await expect(executivePage.getByRole("button", { name: "Engineer", exact: true })).toHaveCount(0);
     await executivePage.close();
+
+    const engineerPage = await context.newPage();
+    await engineerPage.setViewportSize({ width: 1440, height: 900 });
+    await setAuthedSession(engineerPage, "token-engineer");
+    await mockApi(engineerPage);
+    await engineerPage.goto("/executive?range=6h");
+
+    await expect(
+      engineerPage.getByRole("heading", { level: 1, name: "Engineer overview" }),
+    ).toBeVisible();
+    await expect(engineerPage.getByRole("group", { name: "View" })).toHaveCount(0);
+    await expect(engineerPage.getByRole("button", { name: "Engineer", exact: true })).toHaveCount(0);
+    await engineerPage.close();
   });
 
   test("charts expose accessible View as table alternatives", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await setAuthedSession(page);
     await mockApi(page);
-    await page.goto("/executive?view=exec&range=6h");
+    await page.goto("/executive?range=6h");
 
     const trend = page.getByRole("region", { name: "Traffic volume trend" });
     await expect(trend.getByRole("img", { name: /traffic volume trend/i })).toBeVisible();
@@ -707,6 +702,7 @@ test.describe("overview data states, chart alternatives and personas", () => {
       name: "Traffic volume (syslog-based) data table",
     });
     await expect(trendTable).toBeVisible();
+    await expect(trendTable.getByRole("columnheader", { name: "Device" })).toBeVisible();
     await expect(trendTable.getByText("400.00 MB")).toBeVisible();
     await trend.getByRole("button", { name: "View as chart" }).click();
     await expect(trend.getByRole("img", { name: /traffic volume trend/i })).toBeVisible();
@@ -720,28 +716,28 @@ test.describe("overview data states, chart alternatives and personas", () => {
   });
 
   for (const theme of ["light", "dark"] as const) {
-    for (const view of ["exec", "eng"] as const) {
-      test(`/executive ${view} has zero serious/critical axe violations in ${theme} theme`, async ({ page }) => {
+    for (const persona of ["executive", "engineer"] as const) {
+      test(`/executive ${persona} has zero serious/critical axe violations in ${theme} theme`, async ({ page }) => {
         await page.setViewportSize({ width: 1440, height: 1000 });
         await page.addInitScript(
           (state) => {
             sessionStorage.setItem(
               "fgt-token",
-              state.view === "exec" ? "token-executive" : "token-admin",
+              state.persona === "executive" ? "token-executive" : "token-admin",
             );
             localStorage.setItem(
               "fgt-theme",
               state.theme === "dark" ? "noc-dark" : "boardroom-light",
             );
           },
-          { theme, view },
+          { theme, persona },
         );
         await mockApi(page);
-        await page.goto(`/executive?view=${view}&range=6h`);
+        await page.goto("/executive?range=6h");
         await expect(
           page.getByRole("heading", {
             level: 1,
-            name: view === "eng" ? "Engineer overview" : "Executive overview",
+            name: persona === "engineer" ? "Engineer overview" : "Executive overview",
           }),
         ).toBeVisible();
         await expect(page.getByText("10.00 GB")).toBeVisible();
