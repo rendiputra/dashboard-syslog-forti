@@ -327,7 +327,7 @@ describe("TrafficPage", () => {
   });
 
   it("hides engineer-only copy actions, pivots and device filters in executive view", async () => {
-    renderTraffic("/traffic?view=exec&range=6h");
+    renderTraffic("/traffic?range=6h", "token-executive");
     expect(await screen.findByText("Executive view")).toBeVisible();
     const talkers = await screen.findByRole("region", { name: "Top talkers" });
     const talkersTable = await within(talkers).findByRole("table", { name: "Top talkers" });

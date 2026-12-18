@@ -423,7 +423,7 @@ test.describe("login flow and accessibility", () => {
 
     await expect(page).toHaveURL(/\/executive\?view=exec/);
     await expect(
-      page.getByRole("heading", { level: 1, name: "Executive overview" }),
+      page.getByRole("heading", { level: 1, name: "Engineer overview" }),
     ).toBeVisible();
     await expect(page.getByText("10.00 GB")).toBeVisible();
     await expectNoHorizontalOverflow(page);
@@ -492,7 +492,7 @@ test.describe("overview data states, chart alternatives and personas", () => {
   test("skeleton to populated transition keeps cumulative layout shift <= 0.1", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(() => {
-      sessionStorage.setItem("fgt-token", "token-admin");
+      sessionStorage.setItem("fgt-token", "token-executive");
       localStorage.setItem("fgt-theme", "boardroom-light");
       const target = window as unknown as { __cls?: number };
       target.__cls = 0;
@@ -542,7 +542,7 @@ test.describe("overview data states, chart alternatives and personas", () => {
 
   test("empty states expose guidance action that expands range and reloads data", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
-    await setAuthedSession(page);
+    await setAuthedSession(page, "token-executive");
     await mockApi(page, {
       "/executive/overview": (route, _request, url) =>
         fulfillJson(route, isShortRange(url) ? emptyOverviewFixture() : overviewFixture()),
@@ -638,34 +638,35 @@ test.describe("overview data states, chart alternatives and personas", () => {
     ).toBeVisible();
   });
 
-  test("view toggle switches executive and engineer layouts using the same data", async ({ page }) => {
+  test("role determines executive and engineer overview without any view switcher", async ({ page, context }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await setAuthedSession(page);
+    await setAuthedSession(page, "token-executive");
     await mockApi(page);
-    await page.goto("/executive?view=exec&range=6h");
+    await page.goto("/executive?view=eng&range=6h");
 
     await expect(
       page.getByRole("heading", { level: 1, name: "Executive overview" }),
     ).toBeVisible();
     await expect(page.getByText("10.00 GB")).toBeVisible();
     await expect(page.getByRole("region", { name: "Forensic shortcuts" })).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "View" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Engineer", exact: true })).toHaveCount(0);
 
-    const viewGroup = page.getByRole("group", { name: "View" });
-    await viewGroup.getByRole("button", { name: "Engineer" }).click();
-    await expect(page).toHaveURL(/view=eng/);
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Engineer overview" }),
-    ).toBeVisible();
-    await expect(page.getByText("10.00 GB")).toBeVisible();
-    await expect(page.getByRole("region", { name: "Forensic shortcuts" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Copy source IP" }).first()).toBeVisible();
+    const engineerPage = await context.newPage();
+    await engineerPage.setViewportSize({ width: 1440, height: 900 });
+    await setAuthedSession(engineerPage, "token-admin");
+    await mockApi(engineerPage);
+    await engineerPage.goto("/executive?view=exec&range=6h");
 
-    await viewGroup.getByRole("button", { name: "Executive" }).click();
-    await expect(page).toHaveURL(/view=exec/);
     await expect(
-      page.getByRole("heading", { level: 1, name: "Executive overview" }),
+      engineerPage.getByRole("heading", { level: 1, name: "Engineer overview" }),
     ).toBeVisible();
-    await expect(page.getByRole("region", { name: "Forensic shortcuts" })).toHaveCount(0);
+    await expect(engineerPage.getByText("10.00 GB")).toBeVisible();
+    await expect(engineerPage.getByRole("region", { name: "Forensic shortcuts" })).toBeVisible();
+    await expect(engineerPage.getByRole("button", { name: "Copy source IP" }).first()).toBeVisible();
+    await expect(engineerPage.getByRole("group", { name: "View" })).toHaveCount(0);
+    await expect(engineerPage.getByRole("button", { name: "Executive", exact: true })).toHaveCount(0);
+    await engineerPage.close();
   });
 
   test("charts expose accessible View as table alternatives", async ({ page }) => {
@@ -699,13 +700,16 @@ test.describe("overview data states, chart alternatives and personas", () => {
         await page.setViewportSize({ width: 1440, height: 1000 });
         await page.addInitScript(
           (state) => {
-            sessionStorage.setItem("fgt-token", "token-admin");
+            sessionStorage.setItem(
+              "fgt-token",
+              state.view === "exec" ? "token-executive" : "token-admin",
+            );
             localStorage.setItem(
               "fgt-theme",
               state.theme === "dark" ? "noc-dark" : "boardroom-light",
             );
           },
-          { theme },
+          { theme, view },
         );
         await mockApi(page);
         await page.goto(`/executive?view=${view}&range=6h`);

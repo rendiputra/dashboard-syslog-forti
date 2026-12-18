@@ -146,7 +146,7 @@ describe("ExecutiveOverviewPage", () => {
 
   it("renders the executive view with English copy, RAG KPIs, charts and table alternatives", async () => {
     const user = userEvent.setup();
-    const { container } = renderOverview("/executive?view=exec&range=24h");
+    const { container } = renderOverview("/executive?range=24h", "token-executive");
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "Executive overview" }),
@@ -259,7 +259,7 @@ describe("ExecutiveOverviewPage", () => {
   it("shows empty states with a guidance action that expands the time range", async () => {
     const user = userEvent.setup();
     mockEmptyFor15mOnly();
-    renderOverview("/executive?view=exec&range=15m");
+    renderOverview("/executive?range=15m", "token-executive");
 
     expect(await screen.findByText(/no device telemetry arrived in this range/i)).toBeVisible();
     expect(
@@ -407,7 +407,7 @@ describe("ExecutiveOverviewPage", () => {
 
   it("renders engineer dense tables, scan indicators, copy actions, click-to-filter and forensic links", async () => {
     const user = userEvent.setup();
-    const { container } = renderOverview("/executive?view=eng&range=6h");
+    const { container } = renderOverview("/executive?view=exec&range=6h");
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "Engineer overview" }),

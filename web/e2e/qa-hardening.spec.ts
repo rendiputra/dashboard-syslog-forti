@@ -384,7 +384,7 @@ test.describe("QA hardening: reduced motion, keyboard, landmarks, design-system 
     await mockApi(page);
     const issues = trackConsole(page);
     await page.goto("/executive?range=6h&view=exec");
-    await expect(page.getByRole("heading", { level: 1, name: "Executive overview" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Engineer overview" })).toBeVisible();
     await expect(page.getByRole("table", { name: "WAN interface utilization" })).toBeVisible();
 
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -480,7 +480,7 @@ test.describe("QA hardening: reduced motion, keyboard, landmarks, design-system 
     await page.keyboard.press("Enter");
 
     await expect(page).toHaveURL(/\/executive\?view=exec/);
-    await expect(page.getByRole("heading", { level: 1, name: "Executive overview" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Engineer overview" })).toBeVisible();
     await page.waitForTimeout(100);
     expect(issues).toEqual([]);
   });
@@ -496,7 +496,7 @@ test.describe("QA hardening: reduced motion, keyboard, landmarks, design-system 
       {
         name: "executive",
         path: "/executive?range=6h&view=exec",
-        heading: "Executive overview",
+        heading: "Engineer overview",
         prepare: async (target: Page) => {
           await expect(target.getByRole("table", { name: "WAN interface utilization" })).toBeVisible();
         },

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -85,33 +85,35 @@ describe("AppShell", () => {
     await expectNoSeriousOrCriticalAxeViolations(container);
   });
 
-  it("switches View via ?view=exec|eng and syncs AuthProvider persona", async () => {
-    const user = userEvent.setup();
-    renderShell("/traffic?range=6h&view=eng");
+  it("derives the engineer persona from admin role without a view switcher", async () => {
+    renderShell("/traffic?range=6h&view=exec");
     await screen.findByRole("complementary", { name: "Sidebar" });
 
-    expect(screen.getByRole("button", { name: "Engineer" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("group", { name: "View" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Executive" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Engineer" })).not.toBeInTheDocument();
     expect(screen.getByTestId("persona")).toHaveTextContent("engineer");
-
-    await user.click(screen.getByRole("button", { name: "Executive" }));
     expect(screen.getByTestId("location")).toHaveTextContent("/traffic?range=6h&view=exec");
-    await waitFor(() => expect(screen.getByTestId("persona")).toHaveTextContent("executive"));
-
-    await user.click(screen.getByRole("button", { name: "Engineer" }));
-    expect(screen.getByTestId("location")).toHaveTextContent("/traffic?range=6h&view=eng");
-    await waitFor(() => expect(screen.getByTestId("persona")).toHaveTextContent("engineer"));
   });
 
-  it("locks executive role to Executive view and normalizes ?view=eng", async () => {
+  it("derives the engineer persona from network_engineer role", async () => {
+    renderShell("/traffic?range=6h", "network_engineer");
+    await screen.findByRole("complementary", { name: "Sidebar" });
+
+    expect(screen.queryByRole("group", { name: "View" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("persona")).toHaveTextContent("engineer");
+  });
+
+  it("derives the executive persona from executive role and ignores view query params", async () => {
     renderShell("/traffic?view=eng", "executive");
     await screen.findByRole("complementary", { name: "Sidebar" });
 
+    expect(screen.queryByRole("group", { name: "View" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Engineer" })).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("view=exec"));
     expect(screen.getByTestId("persona")).toHaveTextContent("executive");
   });
 
-  it("opens the mobile More sheet with secondary links, view, theme and sign out", async () => {
+  it("opens the mobile More sheet with secondary links, theme and sign out but no view switcher", async () => {
     const user = userEvent.setup();
     renderShell("/traffic?view=eng");
     await screen.findByRole("complementary", { name: "Sidebar" });
@@ -120,7 +122,8 @@ describe("AppShell", () => {
     const dialog = await screen.findByRole("dialog", { name: "More" });
     expect(within(dialog).getByRole("link", { name: "Endpoint trace" })).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: "Alert rules" })).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Executive" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Executive" })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Engineer" })).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
 
     const themeButton = within(dialog).getByRole("button", { name: "Switch to Dark theme" });
