@@ -106,13 +106,6 @@ export default tseslint.config(
     },
   },
   {
-    files: ["src/pages/traffic/EndpointTracePage.tsx"],
-    rules: {
-      // Phase 0 P2-1 literal NUL byte regex; remove in Phase 5.
-      "no-control-regex": "off",
-    },
-  },
-  {
     files: ["src/pages/sdwan/SdwanPage.tsx", "src/pages/system/SystemHealthPage.tsx"],
     rules: {
       // Phase 0 legacy hook dependency warnings; refactor in Phase 5.

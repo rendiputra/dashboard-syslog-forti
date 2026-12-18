@@ -2,10 +2,15 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import {
   bandwidthFixture,
+  configAuditFixture,
   destinationsFixture,
   devicesFixture,
+  endpointTraceFixture,
   overviewFixture,
+  policiesFixture,
+  rawLogsFixture,
   sankeyFixture,
+  servicesFixture,
   sitesFixture,
   talkersFixture,
 } from "./fixtures";
@@ -66,11 +71,61 @@ export const handlers = [
   http.get("*/api/v1/traffic/bandwidth", () => ok(bandwidthFixture())),
   http.get("*/api/v1/traffic/talkers", () => ok(talkersFixture())),
   http.get("*/api/v1/traffic/destinations", () => ok(destinationsFixture())),
+  http.get("*/api/v1/traffic/services", () => ok(servicesFixture())),
+  http.get("*/api/v1/traffic/policies", () => ok(policiesFixture())),
   http.get("*/api/v1/traffic/sankey", () => ok(sankeyFixture())),
 
-  // Shell metadata queries that may be triggered when the page renders inside AppShell.
-  http.get("*/api/v1/traffic/services", () => ok([])),
-  http.get("*/api/v1/traffic/policies", () => ok([])),
+  http.get("*/api/v1/traffic/raw-search", ({ request }) => {
+    const url = new URL(request.url);
+    const srcip = url.searchParams.get("srcip") ?? "";
+    const dhost = url.searchParams.get("dhost") ?? "";
+    const user = url.searchParams.get("user") ?? "";
+    const limit = Math.min(200, Math.max(1, Number(url.searchParams.get("limit") ?? "50") || 50));
+    const offset = Math.max(0, Number(url.searchParams.get("offset") ?? "0") || 0);
+    const filtered = rawLogsFixture().filter(
+      (row) =>
+        (!srcip || row.srcip.includes(srcip)) &&
+        (!dhost || row.dhost.includes(dhost)) &&
+        (!user || row.user.includes(user)),
+    );
+    return ok(filtered.slice(offset, offset + limit));
+  }),
+
+  http.get("*/api/v1/traffic/endpoint-trace", ({ request }) => {
+    const url = new URL(request.url);
+    const ip = url.searchParams.get("ip") ?? "";
+    const mac = url.searchParams.get("mac") ?? "";
+    const user = url.searchParams.get("user") ?? "";
+    const srcname = url.searchParams.get("srcname") ?? "";
+    const filtered = endpointTraceFixture().filter(
+      (row) =>
+        (!ip || row.srcip === ip) &&
+        (!mac || row.effective_mac.toLowerCase() === mac.toLowerCase()) &&
+        (!user || row.user === user) &&
+        (!srcname || row.srcname === srcname),
+    );
+    return ok(filtered);
+  }),
+
+  http.get("*/api/v1/system/config-audit", ({ request }) => {
+    const url = new URL(request.url);
+    const hideSystem = url.searchParams.get("hide_system") === "true";
+    const user = url.searchParams.get("user") ?? "";
+    const uiChannel = url.searchParams.get("ui_channel") ?? "";
+    const adminIp = url.searchParams.get("admin_ip") ?? "";
+    const cfgpath = url.searchParams.get("cfgpath") ?? "";
+    const limit = Math.min(200, Math.max(1, Number(url.searchParams.get("limit") ?? "50") || 50));
+    const offset = Math.max(0, Number(url.searchParams.get("offset") ?? "0") || 0);
+    const filtered = configAuditFixture().filter(
+      (row) =>
+        (!hideSystem || !row.is_system_event) &&
+        (!user || row.admin_user === user) &&
+        (!uiChannel || row.ui_channel === uiChannel) &&
+        (!adminIp || row.admin_ip === adminIp) &&
+        (!cfgpath || row.cfgpath === cfgpath),
+    );
+    return ok(filtered.slice(offset, offset + limit));
+  }),
 ];
 
 export const server = setupServer(...handlers);

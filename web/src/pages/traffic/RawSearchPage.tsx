@@ -1,226 +1,488 @@
-import { Fragment, useState, type FormEvent } from "react";
-import { ChevronDown, ChevronUp, Search } from "lucide-react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import type { UseQueryResult } from "@tanstack/react-query";
+import { RotateCcw, Search } from "lucide-react";
 import { useGlobalFilters } from "@/hooks/useGlobalFilters";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useRawSearch, type RawSearchParams } from "@/lib/api/moduleQueries";
 import type { RawLogRow } from "@/lib/api/moduleTypes";
 import { formatBytes, formatDateTime, formatNumber } from "@/lib/format";
-import { ApiError } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { ChartCard } from "@/components/primitives/ChartCard";
-import { CopyableMono } from "@/components/primitives/CopyableMono";
-import { DataTableShell } from "@/components/primitives/DataTableShell";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { DataTable, type DataTableColumn } from "@/components/primitives/DataTable";
+import { ExpandableRow } from "@/components/primitives/ExpandableRow";
+import { InfoTooltip } from "@/components/primitives/InfoTooltip";
+import { MonoText } from "@/components/primitives/MonoText";
+import { PageHeader } from "@/components/primitives/PageHeader";
+import { StatusBadge, type StatusBadgeStatus } from "@/components/primitives/StatusBadge";
+import { EmptyState } from "@/components/feedback/EmptyState";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { PaginationBar } from "@/components/crud/PaginationBar";
+import { emptyGuidance } from "./traffic-utils";
+import { TableCard } from "./components/TableCard";
 
-const PAGE_LIMIT = 50;
+const DEFAULT_LIMIT = 50;
+const MAX_LIMIT = 200;
+const LIMIT_OPTIONS = [25, 50, 100, 200] as const;
+
+const EMPTY_ROWS: RawLogRow[] = [];
+
+function clampLimit(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return DEFAULT_LIMIT;
+  return Math.min(MAX_LIMIT, Math.max(1, Math.round(value)));
+}
+
+function actionStatus(action: string): StatusBadgeStatus {
+  const normalized = action.trim().toLowerCase();
+  if (["deny", "blocked", "drop", "close"].includes(normalized)) return "danger";
+  if (["accept", "allow", "pass"].includes(normalized)) return "ok";
+  return "info";
+}
+
+function displayAction(action: string): string {
+  if (!action) return "Unknown";
+  return `${action.charAt(0).toUpperCase()}${action.slice(1)}`;
+}
+
+function cleanMac(value: string): string | null {
+  const cleaned = value.replaceAll("\u0000", "").trim();
+  if (!cleaned || /^0{2}(:0{2}){5}$/i.test(cleaned)) return null;
+  return cleaned;
+}
+
+function RawLogDetail({ row }: { row: RawLogRow }) {
+  const deltaUsed = row.eff_sentbyte !== row.sentbyte || row.eff_rcvdbyte !== row.rcvdbyte;
+  const srcmac = cleanMac(row.srcmac);
+  const mastersrcmac = cleanMac(row.mastersrcmac);
+  const dstmac = cleanMac(row.dstmac);
+
+  return (
+    <div className="space-y-5 text-sm">
+      <section aria-label="Byte accounting comparison" className="space-y-2">
+        <h3 className="text-sm font-semibold text-foreground">Byte accounting comparison</h3>
+        <dl className="grid gap-3 sm:grid-cols-2">
+          <DetailField label="Raw sent (sentbyte)" value={`${formatNumber(row.sentbyte)} B`} mono />
+          <DetailField
+            label="Raw received (rcvdbyte)"
+            value={`${formatNumber(row.rcvdbyte)} B`}
+            mono
+          />
+          <DetailField
+            label="Effective sent (eff_sentbyte)"
+            value={`${formatBytes(row.eff_sentbyte)} (${formatNumber(row.eff_sentbyte)} B)`}
+            mono
+          />
+          <DetailField
+            label="Effective received (eff_rcvdbyte)"
+            value={`${formatBytes(row.eff_rcvdbyte)} (${formatNumber(row.eff_rcvdbyte)} B)`}
+            mono
+          />
+        </dl>
+        <StatusBadge
+          status={deltaUsed ? "info" : "neutral"}
+          label={deltaUsed ? "Normalized delta applied" : "Effective equals raw"}
+        />
+      </section>
+
+      <section className="space-y-2">
+        <h3 className="text-sm font-semibold text-foreground">Event and network fields</h3>
+        <dl className="grid gap-3 sm:grid-cols-2">
+          <DetailField label="Timestamp (ts)" value={formatDateTime(row.ts)} mono />
+          <DetailField label="Ingest time (ingest_ts)" value={formatDateTime(row.ingest_ts)} mono />
+          <DetailField label="Device (devid)" value={row.devid} mono copyLabel="device" />
+          <DetailField label="Device name (devname)" value={row.devname || "—"} />
+          <DetailField label="VDOM (vd)" value={row.vd || "—"} mono copyLabel="VDOM" />
+          <DetailField label="Log ID (logid)" value={row.logid || "—"} mono copyLabel="log ID" />
+          <DetailField label="Type / subtype" value={`${row.type || "—"} / ${row.subtype || "—"}`} />
+          <DetailField label="Level" value={row.level || "—"} />
+          <DetailField label="Action" value={displayAction(row.action)} />
+          <DetailField label="Session ID (sessionid)" value={String(row.sessionid)} mono copyLabel="session ID" />
+          <DetailField label="Source IP (srcip)" value={row.srcip || "—"} mono copyLabel="source IP" />
+          <DetailField label="Source port (srcport)" value={String(row.srcport)} mono />
+          <DetailField label="Destination IP (dstip)" value={row.dstip || "—"} mono copyLabel="destination IP" />
+          <DetailField label="Destination port (dstport)" value={String(row.dstport)} mono />
+          <DetailField label="Protocol (proto)" value={String(row.proto)} mono />
+          <DetailField label="Source interface (srcintf)" value={row.srcintf || "—"} />
+          <DetailField label="Destination interface (dstintf)" value={row.dstintf || "—"} />
+          <DetailField label="SD-WAN rule (vwlname)" value={row.vwlname || "—"} />
+          <DetailField label="Destination host (dhost)" value={row.dhost || "—"} mono copyLabel="destination host" />
+          <DetailField label="Policy ID (policyid)" value={String(row.policyid)} mono copyLabel="policy ID" />
+          <DetailField label="Policy name (policyname)" value={row.policyname || "—"} />
+          <DetailField label="Service" value={row.service || "—"} />
+          <DetailField label="Application (app)" value={row.app || "—"} />
+          <DetailField label="Application risk (apprisk)" value={row.apprisk || "—"} />
+          <DetailField label="User (user)" value={row.user || "Unauthenticated"} />
+          <DetailField label="Duration" value={`${formatNumber(row.duration)} s`} mono />
+          <DetailField
+            label="Source MAC (srcmac)"
+            value={srcmac ?? "Not recorded"}
+            mono={Boolean(srcmac)}
+            copyLabel={srcmac ? "source MAC" : undefined}
+          />
+          <DetailField
+            label="Master source MAC (mastersrcmac)"
+            value={mastersrcmac ?? "Not recorded"}
+            mono={Boolean(mastersrcmac)}
+            copyLabel={mastersrcmac ? "master source MAC" : undefined}
+          />
+          <DetailField
+            label="Destination MAC (dstmac)"
+            value={dstmac ?? "Not recorded"}
+            mono={Boolean(dstmac)}
+            copyLabel={dstmac ? "destination MAC" : undefined}
+          />
+          <DetailField
+            label="Message (msg)"
+            value={
+              <span className="flex items-start justify-between gap-2">
+                <span className="min-w-0 break-words">{row.msg || "—"}</span>
+                {row.msg ? <CopyValue value={row.msg} label="message" /> : null}
+              </span>
+            }
+          />
+        </dl>
+        <p className="text-xs text-muted-foreground text-pretty">
+          src_addr is not exposed by this endpoint&apos;s DTO.
+        </p>
+      </section>
+    </div>
+  );
+}
+
+interface DetailFieldProps {
+  label: string;
+  value: ReactNode;
+  mono?: boolean;
+  copyLabel?: string;
+}
+
+function DetailField({ label, value, mono, copyLabel }: DetailFieldProps) {
+  const shouldCopy = Boolean(copyLabel) && typeof value === "string" && value !== "—";
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="mt-1 min-w-0 break-words text-foreground">
+        {shouldCopy ? (
+          <MonoText value={String(value)} label={copyLabel} copyable />
+        ) : mono ? (
+          <code className="type-mono-data break-all">{value}</code>
+        ) : (
+          value
+        )}
+      </dd>
+    </div>
+  );
+}
+
+function CopyValue({ value, label }: { value: string; label: string }) {
+  return <MonoText value={value} label={label} copyable />;
+}
+
+function buildColumns(
+  isDesktop: boolean,
+  onShowDetails: (row: RawLogRow) => void,
+): DataTableColumn<RawLogRow>[] {
+  const columns: DataTableColumn<RawLogRow>[] = [
+    {
+      key: "time",
+      header: "Time",
+      sortValue: (row) => row.ts,
+      cell: (row) => (
+        <div className="min-w-36">
+          <span className="tabular-nums">{formatDateTime(row.ts)}</span>
+          <span className="block text-xs text-muted-foreground">
+            {row.type}/{row.subtype} · logid <code className="type-mono-data">{row.logid}</code>
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: "source",
+      header: "Source → destination",
+      sortValue: (row) => row.srcip,
+      cell: (row) => (
+        <div className="min-w-40">
+          <span className="block">
+            <code className="type-mono-data">{row.srcip}</code>
+            <span className="text-muted-foreground">:{row.srcport}</span>
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            → <code className="type-mono-data">{row.dstip}</code>:{row.dstport}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: "dhost",
+      header: "Destination host",
+      headerClassName: "hidden lg:table-cell",
+      cellClassName: "hidden lg:table-cell",
+      sortValue: (row) => row.dhost,
+      cell: (row) => row.dhost || "—",
+    },
+    {
+      key: "device",
+      header: "Device / VDOM",
+      headerClassName: "hidden lg:table-cell",
+      cellClassName: "hidden lg:table-cell",
+      sortValue: (row) => `${row.devid}/${row.vd}`,
+      cell: (row) => `${row.devid} / ${row.vd}`,
+    },
+    {
+      key: "action",
+      header: "Action",
+      sortValue: (row) => row.action,
+      cell: (row) => (
+        <div className="space-y-1">
+          <StatusBadge status={actionStatus(row.action)} label={displayAction(row.action)} />
+          <span className="block text-xs text-muted-foreground">
+            {row.policyname || "No policy"} · {row.user || "Unauthenticated"}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: "effective",
+      header: "Effective volume",
+      align: "right",
+      sortValue: (row) => row.eff_sentbyte + row.eff_rcvdbyte,
+      cell: (row) => (
+        <span className="tabular-nums">
+          {formatBytes(row.eff_sentbyte)} / {formatBytes(row.eff_rcvdbyte)}
+        </span>
+      ),
+    },
+  ];
+
+  if (!isDesktop) {
+    columns.push({
+      key: "details",
+      header: "Details",
+      align: "right",
+      cell: (row) => (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label={`Show details for log ${row.logid}`}
+          onClick={() => onShowDetails(row)}
+        >
+          Details
+        </Button>
+      ),
+    });
+  }
+
+  return columns;
+}
 
 export function RawSearchPage() {
   const filters = useGlobalFilters();
+  const isMobile = useMediaQuery("(max-width: 639px)");
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
+
   const [srcip, setSrcip] = useState("");
   const [dhost, setDhost] = useState("");
   const [user, setUser] = useState("");
+  const [limit, setLimit] = useState(DEFAULT_LIMIT);
   const [offset, setOffset] = useState(0);
   const [submitted, setSubmitted] = useState<RawSearchParams | null>(null);
-  const [expanded, setExpanded] = useState<number | null>(null);
+  const [selectedRow, setSelectedRow] = useState<RawLogRow | null>(null);
 
   const params: RawSearchParams = {
     ...(submitted ?? {}),
-    limit: PAGE_LIMIT,
+    limit,
     offset,
   };
-  const query = useRawSearch(filters, params, submitted !== null);
-  const rows = query.data ?? [];
+  const query: UseQueryResult<RawLogRow[]> = useRawSearch(filters, params, submitted !== null);
+  const rows = query.data ?? EMPTY_ROWS;
+  const guidance = emptyGuidance(filters, () => void query.refetch());
 
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setOffset(0);
-    setExpanded(null);
+    setSelectedRow(null);
+    const nextLimit = clampLimit(limit);
+    setLimit(nextLimit);
     setSubmitted({
       ...(srcip.trim() ? { srcip: srcip.trim() } : {}),
       ...(dhost.trim() ? { dhost: dhost.trim() } : {}),
       ...(user.trim() ? { user: user.trim() } : {}),
+      limit: nextLimit,
     });
   }
 
+  function handleClear() {
+    setSrcip("");
+    setDhost("");
+    setUser("");
+    setLimit(DEFAULT_LIMIT);
+    setOffset(0);
+    setSubmitted(null);
+    setSelectedRow(null);
+  }
+
+  const columns = buildColumns(isDesktop, setSelectedRow);
+  const showPagination =
+    submitted !== null &&
+    !query.isPending &&
+    !query.isError &&
+    (rows.length > 0 || offset > 0);
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-balance">Pencarian Log Mentah</h1>
-        <p className="mt-1 max-w-3xl text-sm text-muted-foreground text-pretty">
-          Forensik baris fgt_logs_raw (maks. 200 baris per permintaan backend). Rentang waktu mengikuti filter global.
-        </p>
-      </div>
+      <PageHeader
+        title="Raw log search"
+        subtitle="Search raw FortiGate syslog rows within the selected global time range. The backend returns at most 200 rows per request."
+        metadata={
+          <InfoTooltip
+            label="About raw and effective bytes"
+            content="Raw sentbyte/rcvdbyte values come directly from the syslog record. Effective eff_sentbyte/eff_rcvdbyte values apply anti-double-count normalization for session start and delta accounting."
+          />
+        }
+      />
 
-      <form onSubmit={onSubmit} className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Filter pencarian log mentah">
-        <div className="space-y-1">
-          <Label htmlFor="raw-srcip">IP sumber</Label>
-          <Input id="raw-srcip" name="srcip" autoComplete="off" spellCheck={false} value={srcip} onChange={(e) => setSrcip(e.target.value)} placeholder="mis. 10.10.20.45…" />
+      <form
+        onSubmit={handleSubmit}
+        aria-label="Raw log search filters"
+        className="space-y-4 rounded-lg border border-border bg-card p-4"
+      >
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="space-y-2">
+            <Label htmlFor="raw-srcip">Source IP</Label>
+            <Input
+              id="raw-srcip"
+              name="srcip"
+              autoComplete="off"
+              spellCheck={false}
+              value={srcip}
+              onChange={(event) => setSrcip(event.target.value)}
+              placeholder="e.g. 10.10.20.15"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="raw-dhost">Destination host</Label>
+            <Input
+              id="raw-dhost"
+              name="dhost"
+              autoComplete="off"
+              spellCheck={false}
+              value={dhost}
+              onChange={(event) => setDhost(event.target.value)}
+              placeholder="e.g. api.example.com"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="raw-user">User</Label>
+            <Input
+              id="raw-user"
+              name="user"
+              autoComplete="off"
+              spellCheck={false}
+              value={user}
+              onChange={(event) => setUser(event.target.value)}
+              placeholder="e.g. alice"
+            />
+          </div>
         </div>
-        <div className="space-y-1">
-          <Label htmlFor="raw-dhost">Host tujuan</Label>
-          <Input id="raw-dhost" name="dhost" autoComplete="off" spellCheck={false} value={dhost} onChange={(e) => setDhost(e.target.value)} placeholder="mis. example.com…" />
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="raw-user">Pengguna</Label>
-          <Input id="raw-user" name="user" autoComplete="off" spellCheck={false} value={user} onChange={(e) => setUser(e.target.value)} placeholder="mis. alice…" />
-        </div>
-        <div className="flex items-end">
-          <Button type="submit" className="w-full">
+
+        <ExpandableRow summary="More filters" toggleLabel="More filters">
+          <div className="max-w-xs space-y-2">
+            <Label htmlFor="raw-limit">Row limit</Label>
+            <Select
+              value={String(limit)}
+              onValueChange={(value) => setLimit(clampLimit(Number(value)))}
+            >
+              <SelectTrigger id="raw-limit" aria-label="Row limit">
+                <SelectValue placeholder="Select row limit" />
+              </SelectTrigger>
+              <SelectContent>
+                {LIMIT_OPTIONS.map((option) => (
+                  <SelectItem key={option} value={String(option)}>
+                    {option} rows
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">Maximum 200 rows per request.</p>
+          </div>
+        </ExpandableRow>
+
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit">
             <Search className="h-4 w-4" aria-hidden="true" />
-            Cari log
+            Apply filters
+          </Button>
+          <Button type="button" variant="outline" onClick={handleClear}>
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            Clear filters
           </Button>
         </div>
       </form>
 
-      <ChartCard
-        title="Hasil Log Mentah"
-        description="Klik tombol detail pada baris untuk membandingkan byte mentah vs efektif (anti double-count)."
-        isLoading={query.isPending && submitted !== null}
-        isError={query.isError}
-        errorMessage={query.error instanceof ApiError ? query.error.hint : query.isError ? "Gagal memuat log mentah." : undefined}
-        isEmpty={submitted !== null && !query.isPending && rows.length === 0}
-        emptyMessage="Tidak ada log yang cocok pada rentang dan filter terpilih."
-        onRetry={() => void query.refetch()}
-      >
-        {submitted === null ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">Pilih Cari log untuk menjalankan pencarian pada rentang global terpilih.</p>
-        ) : (
-          <div className="space-y-3">
-            <DataTableShell isEmpty={rows.length === 0}>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-muted-foreground">
-                    <th scope="col" className="px-2 py-2 font-medium"><span className="sr-only">Detail</span></th>
-                    <th scope="col" className="px-3 py-2 font-medium">Waktu / Log</th>
-                    <th scope="col" className="px-3 py-2 font-medium">Sumber → Tujuan</th>
-                    <th scope="col" className="px-3 py-2 font-medium">Aksi</th>
-                    <th scope="col" className="px-3 py-2 text-right font-medium">Efektif (sent/rcvd)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r, i) => (
-                    <Fragment key={`${r.ts}-${r.sessionid}-${i}`}>
-                      <tr className="border-b align-top last:border-0">
-                        <td className="px-2 py-2">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7"
-                            onClick={() => setExpanded(expanded === i ? null : i)}
-                            aria-expanded={expanded === i}
-                            aria-label={expanded === i ? "Tutup detail log" : "Buka detail log"}
-                          >
-                            {expanded === i ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
-                          </Button>
-                        </td>
-                        <td className="px-3 py-2 text-xs tabular-nums">
-                          {formatDateTime(r.ts)}
-                          <span className="block text-muted-foreground">{r.type}/{r.subtype} · logid <CopyableMono value={r.logid} /></span>
-                        </td>
-                        <td className="px-3 py-2 text-xs">
-                          <CopyableMono value={r.srcip} label="IP sumber" />
-                          <span className="block text-muted-foreground">→ <CopyableMono value={r.dstip} label="IP tujuan" /> · {r.dstport}</span>
-                          <span className="block text-muted-foreground">{r.dhost || "tanpa nama host"}</span>
-                        </td>
-                        <td className="px-3 py-2">
-                          <Badge variant={r.action === "deny" || r.action === "blocked" ? "destructive" : "secondary"}>{r.action}</Badge>
-                          <span className="mt-1 block text-xs text-muted-foreground">{r.user || "tanpa user"}</span>
-                        </td>
-                        <td className="px-3 py-2 text-right tabular-nums">
-                          {formatBytes(r.eff_sentbyte)} / {formatBytes(r.eff_rcvdbyte)}
-                        </td>
-                      </tr>
-                      {expanded === i ? (
-                        <tr className="border-b bg-muted/40 last:border-0">
-                          <td colSpan={5} className="px-4 py-3">
-                            <RawDetail row={r} />
-                          </td>
-                        </tr>
-                      ) : null}
-                    </Fragment>
-                  ))}
-                </tbody>
-              </table>
-            </DataTableShell>
-            <PaginationBar
-              rowsReturned={rows.length}
-              limit={PAGE_LIMIT}
-              offset={offset}
-              onOffsetChange={(next) => {
-                setOffset(next);
-                setExpanded(null);
-              }}
-            />
-          </div>
-        )}
-      </ChartCard>
-    </div>
-  );
-}
+      <section aria-label="Raw log results">
+        <TableCard
+          title="Search results"
+          description="Select a row to inspect all raw log fields and compare raw vs effective bytes."
+        >
+          {submitted === null ? (
+            <EmptyState description="Enter one or more filters and choose Apply filters to search raw logs for the selected range." />
+          ) : (
+            <div className="space-y-4">
+              <DataTable
+                columns={columns}
+                rows={rows}
+                rowKey={(row) => `${row.ts}-${row.sessionid}-${row.logid}-${row.srcip}`}
+                caption="Raw log search results"
+                ariaLabel="Raw log results"
+                isLoading={query.isPending}
+                isError={query.isError}
+                error={query.error}
+                onRetry={() => void query.refetch()}
+                emptyDescription="No raw logs matched the selected range and filters."
+                emptyActionLabel={guidance.label}
+                onEmptyAction={guidance.onAction}
+                renderExpanded={isDesktop ? (row) => <RawLogDetail row={row} /> : undefined}
+              />
+              {showPagination ? (
+                <PaginationBar
+                  rowsReturned={rows.length}
+                  limit={limit}
+                  offset={offset}
+                  onOffsetChange={(next) => {
+                    setOffset(next);
+                    setSelectedRow(null);
+                  }}
+                />
+              ) : null}
+            </div>
+          )}
+        </TableCard>
+      </section>
 
-function RawDetail({ row }: { row: RawLogRow }) {
-  const deltaUsed = row.eff_sentbyte !== row.sentbyte || row.eff_rcvdbyte !== row.rcvdbyte;
-  return (
-    <div className="grid gap-4 text-sm md:grid-cols-2">
-      <dl className="space-y-1.5 text-xs">
-        <DetailTerm term="Waktu ingest (server)" value={formatDateTime(row.ingest_ts)} />
-        <DetailTerm term="Perangkat" value={`${row.devid} · ${row.devname} · VDOM ${row.vd}`} />
-        <DetailTerm term="Sesi" value={String(row.sessionid)} mono />
-        <DetailTerm term="Antarmuka" value={`${row.srcintf} → ${row.dstintf}${row.vwlname ? ` · ${row.vwlname}` : ""}`} />
-        <DetailTerm term="Policy" value={`${row.policyname || "—"} (#${row.policyid}) · ${row.level}`} />
-        <DetailTerm term="Layanan/Aplikasi" value={`${row.service || "—"} · ${row.app || "—"} · risiko ${row.apprisk || "—"}`} />
-        <DetailTerm term="Durasi" value={`${formatNumber(row.duration)} dtk`} />
-        <div>
-          <dt className="font-medium text-muted-foreground">MAC sumber (src/master/dst)</dt>
-          <dd className="mt-0.5">
-            <CopyableMono value={row.srcmac || "—"} label="MAC sumber" />
-            <span className="mx-1 text-muted-foreground">/</span>
-            <CopyableMono value={row.mastersrcmac || "—"} label="MAC master" />
-            <span className="mx-1 text-muted-foreground">/</span>
-            <CopyableMono value={row.dstmac || "—"} label="MAC tujuan" />
-          </dd>
-        </div>
-      </dl>
-      <dl className="space-y-1.5 text-xs">
-        <div>
-          <dt className="font-medium text-muted-foreground">Byte mentah vs efektif</dt>
-          <dd className="mt-0.5 tabular-nums">
-            sentbyte {formatNumber(row.sentbyte)} · rcvdbyte {formatNumber(row.rcvdbyte)}
-            <span className="block">
-              efektif sent {formatBytes(row.eff_sentbyte)} · rcvd {formatBytes(row.eff_rcvdbyte)}
-            </span>
-            {deltaUsed ? (
-              <span className="mt-1 inline-flex">
-                <Badge variant="secondary">Normalisasi delta/sesi-start diterapkan backend</Badge>
-              </span>
-            ) : (
-              <span className="mt-1 inline-flex">
-                <Badge variant="outline">Efektif = mentah</Badge>
-              </span>
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt className="font-medium text-muted-foreground">Pesan</dt>
-          <dd className="mt-0.5 break-words">{row.msg || "—"}</dd>
-        </div>
-        <p className="text-muted-foreground text-pretty">
-          Catatan kejujuran kontrak: endpoint raw-search Fase 3 tidak mengirim sentdelta/has_delta/extra/raw_log/poluuid,
-          sehingga panel ini hanya menampilkan field yang benar-benar tersedia dari backend.
-        </p>
-      </dl>
-    </div>
-  );
-}
-
-function DetailTerm({ term, value, mono }: { term: string; value: string; mono?: boolean }) {
-  return (
-    <div>
-      <dt className="font-medium text-muted-foreground">{term}</dt>
-      <dd className={mono ? "mt-0.5 font-mono tabular-nums" : "mt-0.5"} translate={mono ? "no" : undefined}>{value}</dd>
+      {selectedRow && !isDesktop ? (
+        <Sheet
+          open={selectedRow !== null}
+          onOpenChange={(open) => {
+            if (!open) setSelectedRow(null);
+          }}
+        >
+          <SheetContent
+            side={isMobile ? "bottom" : "right"}
+            title="Raw log details"
+            description="Full raw log fields and byte accounting comparison."
+          >
+            <RawLogDetail row={selectedRow} />
+          </SheetContent>
+        </Sheet>
+      ) : null}
     </div>
   );
 }

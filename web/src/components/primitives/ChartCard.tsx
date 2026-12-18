@@ -107,8 +107,8 @@ export function ChartCard({
   if (isLoading) return <SkeletonChart className={className} />;
 
   return (
-    <Card className={cn(className)}>
-      <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0 pb-2">
+    <Card className={cn("min-w-0", className)}>
+      <CardHeader className="flex flex-col gap-3 space-y-0 pb-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
           <h2 className="type-card-title">{title}</h2>
           {description ? <CardDescription>{description}</CardDescription> : null}
@@ -116,7 +116,7 @@ export function ChartCard({
             <p className="text-xs text-muted-foreground text-pretty">{summary}</p>
           ) : null}
         </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto sm:shrink-0">
           {info}
           {action}
           {hasTable && !isError && !isEmpty ? (

@@ -29,7 +29,6 @@ const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".css"]);
 const LEGACY_BASELINE = {
   "src/components/charts/WorldChoropleth.tsx": { inlineStyle: 1 },
   "src/pages/security/SecurityPage.tsx": { palette: 5 },
-  "src/pages/system/ConfigAuditPage.tsx": { palette: 8 },
 };
 
 const RULES = ["colors", "arbitrary", "palette", "inlineStyle", "clickable"];

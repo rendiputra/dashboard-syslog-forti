@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useId, useMemo, useState, type ReactNode } from "react";
 import { ArrowUpDown, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -158,7 +158,7 @@ export function DataTable<T>({
   const columnCount = columns.length + (renderExpanded ? 1 : 0);
 
   return (
-    <div className={cn("space-y-3", className)}>
+    <div className={cn("min-w-0 space-y-3", className)}>
       <div
         className="hidden overflow-hidden rounded-lg border border-border bg-card sm:block"
         data-testid="data-table-desktop"
@@ -209,17 +209,17 @@ export function DataTable<T>({
               const expanded = expandedKeys.has(key);
               const detailId = `${tableId}-detail-${index}`;
               return (
-                <TableRow key={key} className="last:border-0">
-                  {columns.map((column) => (
-                    <TableCell
-                      key={column.key}
-                      className={cn(alignClassName[column.align ?? "left"], column.cellClassName)}
-                    >
-                      {column.cell(row)}
-                    </TableCell>
-                  ))}
-                  {renderExpanded ? (
-                    <>
+                <Fragment key={key}>
+                  <TableRow className="last:border-0">
+                    {columns.map((column) => (
+                      <TableCell
+                        key={column.key}
+                        className={cn(alignClassName[column.align ?? "left"], column.cellClassName)}
+                      >
+                        {column.cell(row)}
+                      </TableCell>
+                    ))}
+                    {renderExpanded ? (
                       <TableCell className="text-right">
                         <Button
                           type="button"
@@ -236,16 +236,16 @@ export function DataTable<T>({
                           />
                         </Button>
                       </TableCell>
-                      {expanded ? (
-                        <TableRow className="hover:bg-transparent">
-                          <TableCell colSpan={columnCount}>
-                            <div id={detailId}>{renderExpanded(row)}</div>
-                          </TableCell>
-                        </TableRow>
-                      ) : null}
-                    </>
+                    ) : null}
+                  </TableRow>
+                  {renderExpanded && expanded ? (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={columnCount}>
+                        <div id={detailId}>{renderExpanded(row)}</div>
+                      </TableCell>
+                    </TableRow>
                   ) : null}
-                </TableRow>
+                </Fragment>
               );
             })}
           </TableBody>

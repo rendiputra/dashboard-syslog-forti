@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { SankeyData, SankeyLink } from "@/lib/api/moduleTypes";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { ChartTableData } from "@/components/primitives/ChartCard";
 import { ChartContainer } from "@/components/primitives/ChartContainer";
 import { formatBytes, formatNumber } from "@/lib/format";
@@ -131,6 +132,7 @@ export function SankeyChart({
   ariaLabel = "Sankey diagram of traffic flows from source interfaces through application categories and destinations to actions",
 }: SankeyChartProps) {
   const effectiveMaxLinks = maxLinks ?? (compact ? 6 : undefined);
+  const isDesktopViewport = useMediaQuery("(min-width: 640px)");
   const clean = useMemo(
     () => prepareSankeyGraph(data.nodes, data.links, effectiveMaxLinks),
     [data, effectiveMaxLinks],
@@ -169,46 +171,49 @@ export function SankeyChart({
 
   return (
     <div className="space-y-3">
-      <div className="hidden sm:block" data-testid="sankey-chart">
-        <ChartContainer
-          kind="sankey"
-          option={option}
-          height={height}
-          ariaLabel={ariaLabel}
-        />
-      </div>
-      <div className="sm:hidden" data-testid="sankey-ranked-list">
-        <p className="text-xs font-medium text-muted-foreground">Top flows by traffic volume</p>
-        {rankedFlows.length === 0 ? (
-          <p className="mt-2 text-sm text-muted-foreground">No traffic flows available.</p>
-        ) : (
-          <ol aria-label="Ranked traffic flows by volume" className="mt-2 space-y-2">
-            {rankedFlows.map((flow, index) => (
-              <li
-                key={`${flow.source}-${flow.target}-${index}`}
-                className="rounded-md border border-border bg-card p-3"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <p className="min-w-0 break-words text-sm font-medium text-foreground">
-                    {flow.source}
-                    <span aria-hidden="true" className="text-muted-foreground">
-                      {" → "}
+      {isDesktopViewport ? (
+        <div data-testid="sankey-chart">
+          <ChartContainer
+            kind="sankey"
+            option={option}
+            height={height}
+            ariaLabel={ariaLabel}
+          />
+        </div>
+      ) : (
+        <div data-testid="sankey-ranked-list">
+          <p className="text-xs font-medium text-muted-foreground">Top flows by traffic volume</p>
+          {rankedFlows.length === 0 ? (
+            <p className="mt-2 text-sm text-muted-foreground">No traffic flows available.</p>
+          ) : (
+            <ol aria-label="Ranked traffic flows by volume" className="mt-2 space-y-2">
+              {rankedFlows.map((flow, index) => (
+                <li
+                  key={`${flow.source}-${flow.target}-${index}`}
+                  className="rounded-md border border-border bg-card p-3"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 break-words text-sm font-medium text-foreground">
+                      {flow.source}
+                      <span aria-hidden="true" className="text-muted-foreground">
+                        {" → "}
+                      </span>
+                      <span className="sr-only"> to </span>
+                      {flow.target}
+                    </p>
+                    <span className="shrink-0 text-sm font-medium tabular-nums text-foreground">
+                      {formatBytes(flow.value_bytes)}
                     </span>
-                    <span className="sr-only"> to </span>
-                    {flow.target}
+                  </div>
+                  <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+                    {formatNumber(flow.closed_cnt)} closed sessions
                   </p>
-                  <span className="shrink-0 text-sm font-medium tabular-nums text-foreground">
-                    {formatBytes(flow.value_bytes)}
-                  </span>
-                </div>
-                <p className="mt-1 text-xs tabular-nums text-muted-foreground">
-                  {formatNumber(flow.closed_cnt)} closed sessions
-                </p>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      )}
     </div>
   );
 }
