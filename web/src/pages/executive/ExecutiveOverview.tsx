@@ -1,6 +1,5 @@
 import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   AlertTriangle,
@@ -11,15 +10,12 @@ import {
   HeartPulse,
   MonitorSmartphone,
   Network,
-  RefreshCw,
   ScrollText,
   ServerCog,
-  Shield,
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
 import { useGlobalFilters, type GlobalFilters } from "@/hooks/useGlobalFilters";
-import { useLastUpdated } from "@/hooks/useLastUpdated";
 import {
   useBandwidth,
   useDestinations,
@@ -29,7 +25,13 @@ import {
 } from "@/lib/api/moduleQueries";
 import type { BandwidthRow, DestinationRow, SankeyData, TalkerRow } from "@/lib/api/moduleTypes";
 import type { ExecutiveOverview as ExecutiveData, WanInterface } from "@/lib/api/types";
-import { formatBytes, formatNumber } from "@/lib/format";
+import { formatBytes, formatMbps, formatNumber } from "@/lib/format";
+import {
+  aggregateBandwidthRows,
+  buildBandwidthChartOption,
+  formatBandwidthBucketLabel,
+} from "@/lib/charts/bandwidth";
+import { countryPresentation } from "../traffic/traffic-utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
@@ -46,7 +48,6 @@ import { Section } from "@/components/primitives/Section";
 import { StatusBadge, type StatusBadgeStatus } from "@/components/primitives/StatusBadge";
 import { EmptyState } from "@/components/feedback/EmptyState";
 import { ErrorState } from "@/components/feedback/ErrorState";
-import { LastUpdated } from "@/components/feedback/LastUpdated";
 import { SkeletonKpi } from "@/components/feedback/SkeletonKpi";
 import { SkeletonList } from "@/components/feedback/SkeletonList";
 import { SankeyChart, buildSankeyTableData } from "@/components/charts/SankeyChart";
@@ -67,24 +68,6 @@ function displayCalculationNote(note: string | undefined): string {
 function formatPercent(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "—";
   return `${formatNumber(value)}%`;
-}
-
-function formatBucket(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
-}
-
-function formatClock(value: number): string {
-  return new Date(value).toLocaleTimeString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 function peakUtilization(data: ExecutiveData): number | null {
@@ -188,7 +171,7 @@ function emptyGuidance(filters: GlobalFilters, refetch: () => void): EmptyGuidan
 }
 
 function buildTrendTable(rows: BandwidthRow[]): ChartTableData {
-  const sorted = [...rows].sort((left, right) => left.bucket.localeCompare(right.bucket));
+  const aggregated = aggregateBandwidthRows(rows, "");
   return {
     columns: [
       { key: "time", label: "Time" },
@@ -196,8 +179,8 @@ function buildTrendTable(rows: BandwidthRow[]): ChartTableData {
       { key: "received", label: "Received", align: "right" },
       { key: "total", label: "Total", align: "right" },
     ],
-    rows: sorted.map((row) => ({
-      time: formatBucket(row.bucket),
+    rows: aggregated.map((row) => ({
+      time: formatBandwidthBucketLabel(row.bucket),
       sent: formatBytes(row.sent_bytes),
       received: formatBytes(row.rcvd_bytes),
       total: formatBytes(row.sent_bytes + row.rcvd_bytes),
@@ -206,47 +189,7 @@ function buildTrendTable(rows: BandwidthRow[]): ChartTableData {
 }
 
 function TrafficVolumeTrendChart({ rows }: { rows: BandwidthRow[] }) {
-  const option = useMemo(() => {
-    const sorted = [...rows].sort((left, right) => left.bucket.localeCompare(right.bucket));
-    return {
-      tooltip: { trigger: "axis" },
-      legend: { data: ["Sent", "Received", "Total"] },
-      grid: { left: 56, right: 16, top: 36, bottom: 26 },
-      xAxis: {
-        type: "time",
-        axisLabel: { formatter: (value: number) => formatClock(value) },
-      },
-      yAxis: {
-        type: "value",
-        axisLabel: { formatter: (value: number) => formatBytes(value) },
-      },
-      series: [
-        {
-          name: "Sent",
-          type: "line",
-          smooth: true,
-          areaStyle: { opacity: 0.2 },
-          data: sorted.map((row) => [new Date(row.bucket).getTime(), row.sent_bytes]),
-        },
-        {
-          name: "Received",
-          type: "line",
-          smooth: true,
-          areaStyle: { opacity: 0.1 },
-          data: sorted.map((row) => [new Date(row.bucket).getTime(), row.rcvd_bytes]),
-        },
-        {
-          name: "Total",
-          type: "line",
-          smooth: true,
-          data: sorted.map((row) => [
-            new Date(row.bucket).getTime(),
-            row.sent_bytes + row.rcvd_bytes,
-          ]),
-        },
-      ],
-    } as Record<string, unknown>;
-  }, [rows]);
+  const option = useMemo(() => buildBandwidthChartOption(rows, ""), [rows]);
 
   return (
     <ChartContainer
@@ -266,14 +209,22 @@ function buildWanColumns(
     key: "link",
     header: "ISP link",
     sortValue: (row) => row.display_label || row.interface_name,
-    cell: (row) => (
-      <div className="min-w-32">
-        <span className="font-medium text-foreground">
-          {row.display_label || row.interface_name}
-        </span>
-        <span className="block text-xs text-muted-foreground">{row.interface_name}</span>
-      </div>
-    ),
+    cell: (row) => {
+      const displayLabel = row.display_label?.trim();
+      const showInterfaceName = Boolean(displayLabel && displayLabel !== row.interface_name);
+      return (
+        <div className="min-w-32">
+          <span className="whitespace-nowrap font-medium text-foreground">
+            {displayLabel || row.interface_name}
+          </span>
+          {showInterfaceName ? (
+            <span className="block whitespace-nowrap text-xs text-muted-foreground">
+              {row.interface_name}
+            </span>
+          ) : null}
+        </div>
+      );
+    },
   };
 
   const utilizationColumn = (
@@ -285,7 +236,9 @@ function buildWanColumns(
     header,
     align: "right",
     sortValue: (row) => getValue(row) ?? -1,
-    cell: (row) => <span className="tabular-nums">{formatPercent(getValue(row))}</span>,
+    cell: (row) => (
+      <span className="whitespace-nowrap tabular-nums">{formatPercent(getValue(row))}</span>
+    ),
   });
 
   const statusColumn: DataTableColumn<WanInterface> = {
@@ -318,14 +271,18 @@ function buildWanColumns(
         header: "TX (Mbps)",
         align: "right",
         sortValue: (row) => row.tx_mbps,
-        cell: (row) => <span className="tabular-nums">{formatNumber(row.tx_mbps)}</span>,
+        cell: (row) => (
+          <span className="whitespace-nowrap tabular-nums">{formatMbps(row.tx_mbps)}</span>
+        ),
       },
       {
         key: "rx",
         header: "RX (Mbps)",
         align: "right",
         sortValue: (row) => row.rx_mbps,
-        cell: (row) => <span className="tabular-nums">{formatNumber(row.rx_mbps)}</span>,
+        cell: (row) => (
+          <span className="whitespace-nowrap tabular-nums">{formatMbps(row.rx_mbps)}</span>
+        ),
       },
       {
         key: "capacity",
@@ -333,8 +290,10 @@ function buildWanColumns(
         align: "right",
         sortValue: (row) => row.capacity_mbps ?? -1,
         cell: (row) => (
-          <span className="tabular-nums">
-            {row.capacity_mbps === null ? "—" : `${formatNumber(row.capacity_mbps)} Mbps`}
+          <span className="whitespace-nowrap tabular-nums">
+            {row.capacity_mbps === null
+              ? "—"
+              : `${formatMbps(row.capacity_mbps)} Mbps`}
           </span>
         ),
       },
@@ -367,8 +326,10 @@ function buildWanColumns(
       align: "right",
       sortValue: (row) => row.capacity_mbps ?? -1,
       cell: (row) => (
-        <span className="tabular-nums">
-          {row.capacity_mbps === null ? "Not set" : `${formatNumber(row.capacity_mbps)} Mbps`}
+        <span className="whitespace-nowrap tabular-nums">
+          {row.capacity_mbps === null
+            ? "Not set"
+            : `${formatMbps(row.capacity_mbps)} Mbps`}
         </span>
       ),
     },
@@ -385,7 +346,7 @@ function DeviceFilterCell({ devid, filters }: { devid: string; filters: GlobalFi
         type="button"
         onClick={() => filters.setDevid(devid)}
         aria-label={`Filter by device ${devid}`}
-        className="type-mono-data inline-flex min-h-11 min-w-11 items-center rounded-sm px-1 text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        className="type-mono-data inline-flex min-h-11 min-w-11 items-center whitespace-nowrap rounded-sm px-1 text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       >
         {devid}
       </button>
@@ -408,7 +369,7 @@ function buildTalkerColumns(
           <Link
             to={traceHref(row.srcip)}
             aria-label={`Trace source IP ${row.srcip}`}
-            className="type-mono-data inline-flex min-h-11 items-center rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="type-mono-data inline-flex min-h-11 items-center whitespace-nowrap rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             {row.srcip}
           </Link>
@@ -434,7 +395,7 @@ function buildTalkerColumns(
       sortValue: (row) => row.app,
       cell: (row) => (
         <div className="min-w-32">
-          <span className="text-foreground">{row.app || "Unknown"}</span>
+          <span className="whitespace-nowrap text-foreground">{row.app || "Unknown"}</span>
           <span className="block text-xs text-muted-foreground">
             {row.appcat || "Uncategorized"} · risk {row.apprisk || "unknown"}
           </span>
@@ -446,28 +407,36 @@ function buildTalkerColumns(
       header: "Sent",
       align: "right",
       sortValue: (row) => row.sent_bytes,
-      cell: (row) => <span className="tabular-nums">{formatBytes(row.sent_bytes)}</span>,
+      cell: (row) => (
+        <span className="whitespace-nowrap tabular-nums">{formatBytes(row.sent_bytes)}</span>
+      ),
     },
     {
       key: "received",
       header: "Received",
       align: "right",
       sortValue: (row) => row.rcvd_bytes,
-      cell: (row) => <span className="tabular-nums">{formatBytes(row.rcvd_bytes)}</span>,
+      cell: (row) => (
+        <span className="whitespace-nowrap tabular-nums">{formatBytes(row.rcvd_bytes)}</span>
+      ),
     },
     {
       key: "uniq_dst_ips",
       header: "Unique destination IPs",
       align: "right",
       sortValue: (row) => row.uniq_dst_ips,
-      cell: (row) => <span className="tabular-nums">{formatNumber(row.uniq_dst_ips)}</span>,
+      cell: (row) => (
+        <span className="whitespace-nowrap tabular-nums">{formatNumber(row.uniq_dst_ips)}</span>
+      ),
     },
     {
       key: "uniq_dst_ports",
       header: "Unique destination ports",
       align: "right",
       sortValue: (row) => row.uniq_dst_ports,
-      cell: (row) => <span className="tabular-nums">{formatNumber(row.uniq_dst_ports)}</span>,
+      cell: (row) => (
+        <span className="whitespace-nowrap tabular-nums">{formatNumber(row.uniq_dst_ports)}</span>
+      ),
     },
     {
       key: "scan",
@@ -497,7 +466,7 @@ function buildDestinationColumns(
           <Link
             to={traceHref(row.dstip)}
             aria-label={`Trace destination IP ${row.dstip}`}
-            className="type-mono-data inline-flex min-h-11 items-center rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="type-mono-data inline-flex min-h-11 items-center whitespace-nowrap rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             {row.dstip}
           </Link>
@@ -520,14 +489,24 @@ function buildDestinationColumns(
       key: "country",
       header: "Country / city",
       sortValue: (row) => row.dstcountry,
-      cell: (row) => (
-        <div className="min-w-28">
-          <span className="text-foreground">{row.dstcountry || "Unknown"}</span>
-          {row.city?.city ? (
-            <span className="block text-xs text-muted-foreground">{row.city.city}</span>
-          ) : null}
-        </div>
-      ),
+      cell: (row) => {
+        const country = countryPresentation(row);
+        return (
+          <div className="min-w-28">
+            <span className="whitespace-nowrap text-foreground">{country.countryLabel}</span>
+            {country.iso2 ? (
+              <span className="block whitespace-nowrap text-xs text-muted-foreground">
+                {country.iso2}
+              </span>
+            ) : null}
+            {country.city ? (
+              <span className="block whitespace-nowrap text-xs text-muted-foreground">
+                {country.city}
+              </span>
+            ) : null}
+          </div>
+        );
+      },
     },
     {
       key: "service",
@@ -535,8 +514,8 @@ function buildDestinationColumns(
       sortValue: (row) => row.service,
       cell: (row) => (
         <div>
-          <span className="text-foreground">{row.service || "Unknown"}</span>
-          <span className="block text-xs tabular-nums text-muted-foreground">
+          <span className="whitespace-nowrap text-foreground">{row.service || "Unknown"}</span>
+          <span className="block whitespace-nowrap text-xs tabular-nums text-muted-foreground">
             {row.dstport}/{row.proto}
           </span>
         </div>
@@ -560,7 +539,9 @@ function buildDestinationColumns(
       align: "right",
       sortValue: (row) => row.sent_bytes + row.rcvd_bytes,
       cell: (row) => (
-        <span className="tabular-nums">{formatBytes(row.sent_bytes + row.rcvd_bytes)}</span>
+        <span className="whitespace-nowrap tabular-nums">
+          {formatBytes(row.sent_bytes + row.rcvd_bytes)}
+        </span>
       ),
     },
     {
@@ -568,7 +549,9 @@ function buildDestinationColumns(
       header: "Unique source IPs",
       align: "right",
       sortValue: (row) => row.uniq_src_ips,
-      cell: (row) => <span className="tabular-nums">{formatNumber(row.uniq_src_ips)}</span>,
+      cell: (row) => (
+        <span className="whitespace-nowrap tabular-nums">{formatNumber(row.uniq_src_ips)}</span>
+      ),
     },
   ];
 }
@@ -580,8 +563,6 @@ interface PostureCardProps {
   statusLabel: string;
   description: string;
   icon: LucideIcon;
-  infoLabel: string;
-  infoContent: string;
   link?: { to: string; label: string };
 }
 
@@ -592,8 +573,6 @@ function PostureCard({
   statusLabel,
   description,
   icon: Icon,
-  infoLabel,
-  infoContent,
   link,
 }: PostureCardProps) {
   return (
@@ -601,15 +580,12 @@ function PostureCard({
       <CardHeader className="space-y-1 pb-2">
         <div className="flex items-start justify-between gap-2">
           <h3 className="text-sm font-medium text-muted-foreground">{title}</h3>
-          <div className="flex shrink-0 items-center gap-1">
-            <InfoTooltip label={infoLabel} content={infoContent} />
-            <Icon className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-          </div>
+          <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="type-kpi-value">{value}</span>
+          <span className="type-kpi-value whitespace-nowrap">{value}</span>
           <StatusBadge status={status} label={statusLabel} />
         </div>
         <p className="text-xs text-muted-foreground text-pretty">{description}</p>
@@ -693,8 +669,6 @@ function ExecSummaryPanel<T>({
 export function ExecutiveOverviewPage() {
   const filters = useGlobalFilters();
   const { canAccess } = useAuth();
-  const queryClient = useQueryClient();
-  const { lastUpdatedAt, isRefreshing } = useLastUpdated();
 
   const overview = useExecutiveOverview(filters);
   const trend = useBandwidth(filters);
@@ -738,30 +712,20 @@ export function ExecutiveOverviewPage() {
     ? "Operational overview of traffic, WAN capacity, security posture, and top flows for the selected range."
     : "Network health, security, and ISP capacity at a glance for the selected time range.";
 
-  const refreshButton = (
-    <Button
-      type="button"
-      variant="outline"
-      onClick={() => void queryClient.invalidateQueries()}
-      disabled={isRefreshing}
-      aria-busy={isRefreshing || undefined}
-    >
-      <RefreshCw className={isRefreshing ? "h-4 w-4 animate-spin" : "h-4 w-4"} aria-hidden="true" />
-      Refresh
-    </Button>
-  );
-
   const healthchecks = data?.sdwan.healthchecks ?? [];
+  const healthcheckCount = healthchecks.length;
   const sdwanDegraded = healthchecks.some((item) => item.status !== "up");
+  const healthcheckCaption =
+    healthcheckCount === 1 ? "Active healthcheck" : "Active healthchecks";
   const sdwanDescription =
-    healthchecks.length === 0
+    healthcheckCount === 0
       ? "No SD-WAN healthcheck telemetry in this range."
-      : healthchecks
+      : `${healthcheckCaption}. ${healthchecks
           .map(
             (item) =>
               `${item.healthcheck}: ${item.status} (${formatNumber(item.latency_ms)} ms, ${formatNumber(item.packetloss_pc)}% loss)`,
           )
-          .join(" · ");
+          .join(" · ")}`;
 
   const canReviewSecurity = canAccess(["admin", "network_engineer", "executive"]);
   const canReviewSdwan = canAccess(["admin", "network_engineer", "executive"]);
@@ -781,10 +745,8 @@ export function ExecutiveOverviewPage() {
               {isEngineer ? "Engineer view" : "Executive view"}
             </Badge>
             <MetricMethodologyBadge />
-            <LastUpdated updatedAt={lastUpdatedAt} isFetching={isRefreshing} />
           </>
         }
-        actions={refreshButton}
       />
 
       <Section
@@ -848,6 +810,17 @@ export function ExecutiveOverviewPage() {
               status={data.threats_high_critical > 0 ? "critical" : "ok"}
               statusLabel={data.threats_high_critical > 0 ? "Needs attention" : "None detected"}
               icon={<AlertTriangle className="h-4 w-4 text-muted-foreground" aria-hidden="true" />}
+              trend={
+                canReviewSecurity ? (
+                  <Link
+                    to="/security"
+                    className="inline-flex min-h-11 items-center gap-1 rounded-md text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                  >
+                    Review security
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                ) : undefined
+              }
             />
           </div>
         )}
@@ -905,11 +878,17 @@ export function ExecutiveOverviewPage() {
 
       <Section
         title="Security & operational posture"
-        description="Security, SD-WAN, device mode, and configuration activity for the selected range."
+        description="SD-WAN, device mode, and configuration activity for the selected range."
+        actions={
+          <InfoTooltip
+            label="About operational posture"
+            content="SD-WAN healthchecks are performance probes measuring latency, jitter, and packet loss across ISP links. Conserve mode reduces session capacity when memory or disk is low. Admin config changes count non-system configuration edits by human administrators."
+          />
+        }
       >
         {overview.isPending ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, index) => (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 3 }).map((_, index) => (
               <SkeletonKpi key={index} />
             ))}
           </div>
@@ -922,37 +901,18 @@ export function ExecutiveOverviewPage() {
             onAction={guidance.overview.onAction}
           />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <PostureCard
-              title="Security posture"
-              value={formatNumber(data.threats_high_critical)}
-              status={data.threats_high_critical > 0 ? "danger" : "ok"}
-              statusLabel={data.threats_high_critical > 0 ? "Needs attention" : "None detected"}
-              description={
-                data.threats_high_critical > 0
-                  ? "High or critical UTM events were detected in the selected range."
-                  : "No high or critical UTM events were detected in the selected range."
-              }
-              icon={Shield}
-              infoLabel="About high and critical threats"
-              infoContent="UTM events from IPS, web filtering, DNS, antivirus, application control, and DoS rated high or critical."
-              link={
-                canReviewSecurity ? { to: "/security", label: "Review security" } : undefined
-              }
-            />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <PostureCard
               title="SD-WAN status"
-              value={`${formatNumber(healthchecks.length)} healthchecks`}
+              value={formatNumber(healthcheckCount)}
               status={
-                healthchecks.length === 0 ? "neutral" : sdwanDegraded ? "warning" : "ok"
+                healthcheckCount === 0 ? "neutral" : sdwanDegraded ? "warning" : "ok"
               }
               statusLabel={
-                healthchecks.length === 0 ? "No data" : sdwanDegraded ? "Degraded" : "All up"
+                healthcheckCount === 0 ? "No data" : sdwanDegraded ? "Degraded" : "All up"
               }
               description={sdwanDescription}
               icon={MonitorSmartphone}
-              infoLabel="About SD-WAN healthchecks"
-              infoContent="SD-WAN healthchecks are performance probes that measure latency, jitter, and packet loss across ISP links."
               link={canReviewSdwan ? { to: "/sdwan", label: "Review SD-WAN" } : undefined}
             />
             <PostureCard
@@ -966,8 +926,6 @@ export function ExecutiveOverviewPage() {
                   : "No devices report conserve mode in the latest telemetry."
               }
               icon={HeartPulse}
-              infoLabel="About conserve mode"
-              infoContent="Conserve mode is a FortiGate protection state that reduces session capacity when memory or disk is low."
               link={
                 canReviewHealth
                   ? { to: "/system/health", label: "Review device health" }
@@ -983,8 +941,6 @@ export function ExecutiveOverviewPage() {
               }
               description="Non-system configuration changes by human administrators in the selected range; the default overview window is 24 hours."
               icon={ScrollText}
-              infoLabel="About admin config changes"
-              infoContent="Non-system configuration changes made by human administrators in the selected time range."
               link={
                 canReviewConfig
                   ? { to: "/system/config-audit", label: "Review config audit" }
@@ -1076,7 +1032,9 @@ export function ExecutiveOverviewPage() {
                   <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <code className="type-mono-data text-foreground">{row.srcip}</code>
+                        <code className="type-mono-data whitespace-nowrap text-foreground">
+                          {row.srcip}
+                        </code>
                         <span className="text-sm text-muted-foreground">
                           {row.app || "Unknown application"}
                         </span>
@@ -1086,7 +1044,7 @@ export function ExecutiveOverviewPage() {
                         {row.user || "unauthenticated"}
                       </p>
                     </div>
-                    <span className="shrink-0 text-sm font-medium tabular-nums text-foreground">
+                    <span className="shrink-0 whitespace-nowrap text-sm font-medium tabular-nums text-foreground">
                       {formatBytes(row.sent_bytes + row.rcvd_bytes)}
                     </span>
                   </div>
@@ -1118,13 +1076,13 @@ export function ExecutiveOverviewPage() {
                         {row.dhost || "No hostname"}
                       </p>
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                        <code className="type-mono-data">{row.dstip}</code>
+                        <code className="type-mono-data whitespace-nowrap">{row.dstip}</code>
                         <span>{row.dstcountry || "Unknown country"}</span>
                         <span>{row.service || "Unknown service"}</span>
                         <span>{siteLabel ?? row.devid}</span>
                       </p>
                     </div>
-                    <span className="shrink-0 text-sm font-medium tabular-nums text-foreground">
+                    <span className="shrink-0 whitespace-nowrap text-sm font-medium tabular-nums text-foreground">
                       {formatBytes(row.sent_bytes + row.rcvd_bytes)}
                     </span>
                   </div>

@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { Link, NavLink, useNavigate } from "react-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, NavLink, useNavigate, useSearchParams } from "react-router";
 import {
   Activity,
   BellRing,
@@ -20,8 +20,9 @@ import {
   Wifi,
   type LucideIcon,
 } from "lucide-react";
-import { useAuth } from "@/providers/AuthProvider";
+import { useAuth, type Persona } from "@/providers/AuthProvider";
 import { useTheme } from "@/providers/ThemeProvider";
+import { useGlobalFilters } from "@/hooks/useGlobalFilters";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { Role } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
@@ -51,7 +52,7 @@ const ALL_ROLES: Role[] = ["admin", "network_engineer", "executive"];
 const ENG_ADMIN: Role[] = ["admin", "network_engineer"];
 
 const NAV: NavItem[] = [
-  { to: "/executive", label: "Executive overview", shortLabel: "Executive", icon: LayoutDashboard, roles: ALL_ROLES },
+  { to: "/executive", label: "Overview", shortLabel: "Overview", icon: LayoutDashboard, roles: ALL_ROLES },
   { to: "/traffic", label: "Traffic & endpoints", shortLabel: "Traffic", icon: Network, roles: ALL_ROLES },
   { to: "/traffic/endpoint-trace", label: "Endpoint trace", shortLabel: "Trace", icon: Globe2, roles: ENG_ADMIN },
   { to: "/traffic/raw-search", label: "Raw log search", shortLabel: "Logs", icon: FileSearch, roles: ENG_ADMIN },
@@ -71,6 +72,46 @@ const MOBILE_PRIMARY_PATHS: Record<Role, readonly string[]> = {
   network_engineer: ["/traffic", "/security", "/vpn", "/sdwan"],
   admin: ["/traffic", "/security", "/vpn", "/sdwan"],
 };
+
+interface ViewSwitcherProps {
+  view: "exec" | "eng";
+  onChange: (view: "exec" | "eng") => void;
+  className?: string;
+}
+
+function ViewSwitcher({ view, onChange, className }: ViewSwitcherProps) {
+  return (
+    <div
+      className={cn(
+        "flex items-center gap-1 rounded-md border border-border bg-card p-1",
+        className,
+      )}
+      role="group"
+      aria-label="View"
+    >
+      <Button
+        type="button"
+        size="sm"
+        variant={view === "exec" ? "default" : "ghost"}
+        aria-pressed={view === "exec"}
+        onClick={() => onChange("exec")}
+        className="min-h-11"
+      >
+        Executive
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant={view === "eng" ? "default" : "ghost"}
+        aria-pressed={view === "eng"}
+        onClick={() => onChange("eng")}
+        className="min-h-11"
+      >
+        Engineer
+      </Button>
+    </div>
+  );
+}
 
 function ThemeButton({ className, withLabel = false }: { className?: string; withLabel?: boolean }) {
   const { theme, toggle } = useTheme();
@@ -125,12 +166,29 @@ function SidebarLink({ item, collapsed = false, onNavigate }: DashboardLinkProps
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, logout } = useAuth();
+  const { user, persona, setPersona, logout } = useAuth();
   const { theme } = useTheme();
+  const filters = useGlobalFilters();
+  const { view, setView } = filters;
+  const [searchParams] = useSearchParams();
+  const rawView = searchParams.get("view");
   const navigate = useNavigate();
   const isCompactViewport = useMediaQuery("(max-width: 1023px)");
   const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null);
   const collapsed = userCollapsed ?? isCompactViewport;
+
+  const canSwitchView = user?.role === "admin" || user?.role === "network_engineer";
+
+  useEffect(() => {
+    if (!user) return;
+    if (user.role === "executive") {
+      if (rawView !== "exec") setView("exec");
+      if (persona !== "executive") setPersona("executive");
+      return;
+    }
+    const nextPersona: Persona = view === "exec" ? "executive" : "engineer";
+    if (persona !== nextPersona) setPersona(nextPersona);
+  }, [persona, rawView, setPersona, setView, user, view]);
 
   if (!user) return <>{children}</>;
 
@@ -147,7 +205,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const roleLabel =
     user.role === "network_engineer" ? "Engineer" : user.role === "admin" ? "Admin" : "Executive";
 
-  const homePath = user.role === "executive" ? "/executive" : "/traffic";
+  function onViewChange(nextView: "exec" | "eng") {
+    if (!canSwitchView) return;
+    setView(nextView);
+    setPersona(nextView === "exec" ? "executive" : "engineer");
+  }
+
+  const homePath = view === "exec" ? "/executive" : "/traffic";
 
   return (
     <div className="flex min-h-screen w-full bg-background">
@@ -230,6 +294,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             FortiGate Syslog
           </Link>
+          {canSwitchView ? (
+            <div className="hidden flex-wrap items-center gap-3 sm:flex">
+              <ViewSwitcher view={view} onChange={onViewChange} />
+            </div>
+          ) : null}
           <div className="ml-auto hidden items-center gap-2 sm:flex">
             <ThemeButton />
             <DropdownMenu>
@@ -302,6 +371,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           </SheetTrigger>
           <SheetContent side="bottom" title="More" description="Navigation and display settings.">
             <div className="space-y-4">
+              {canSwitchView ? (
+                <ViewSwitcher
+                  view={view}
+                  onChange={onViewChange}
+                  className="w-full justify-between"
+                />
+              ) : null}
               <ThemeButton withLabel className="w-full" />
               <div className="space-y-2">
                 <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">

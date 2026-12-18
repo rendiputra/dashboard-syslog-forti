@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import type { SankeyData, SankeyLink } from "@/lib/api/moduleTypes";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useTheme } from "@/providers/ThemeProvider";
+import { resolveChartTokens } from "@/lib/charts/theme";
 import type { ChartTableData } from "@/components/primitives/ChartCard";
 import { ChartContainer } from "@/components/primitives/ChartContainer";
 import { formatBytes, formatNumber } from "@/lib/format";
@@ -131,6 +133,11 @@ export function SankeyChart({
   maxLinks,
   ariaLabel = "Sankey diagram of traffic flows from source interfaces through application categories and destinations to actions",
 }: SankeyChartProps) {
+  const { theme } = useTheme();
+  const labelColor = useMemo(
+    () => resolveChartTokens(theme === "noc-dark" ? "dark" : "light").foreground,
+    [theme],
+  );
   const effectiveMaxLinks = maxLinks ?? (compact ? 6 : undefined);
   const isDesktopViewport = useMediaQuery("(min-width: 640px)");
   const clean = useMemo(
@@ -154,6 +161,12 @@ export function SankeyChart({
       series: [
         {
           type: "sankey",
+          left: 16,
+          right: 112,
+          top: 20,
+          bottom: 16,
+          nodeWidth: 14,
+          nodeGap: 12,
           data: clean.nodes.map((name) => ({ name })),
           links: clean.links.map((link) => ({
             source: link.source,
@@ -162,11 +175,16 @@ export function SankeyChart({
           })),
           emphasis: { focus: "adjacency" },
           lineStyle: { color: "source", curveness: 0.5 },
-          label: { color: "inherit", fontSize: 12 },
+          label: {
+            color: labelColor,
+            fontSize: 12,
+            textBorderWidth: 0,
+            textShadowBlur: 0,
+          },
         },
       ],
     }),
-    [clean],
+    [clean, labelColor],
   );
 
   return (

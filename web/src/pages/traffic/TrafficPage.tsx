@@ -10,7 +10,6 @@ import {
   useTalkers,
 } from "@/lib/api/moduleQueries";
 import { Badge } from "@/components/ui/badge";
-import { InfoTooltip } from "@/components/primitives/InfoTooltip";
 import { MetricMethodologyBadge } from "@/components/primitives/MetricMethodologyBadge";
 import { PageHeader } from "@/components/primitives/PageHeader";
 import { BandwidthPanel, type BandwidthGroupBy } from "./components/BandwidthPanel";
@@ -48,10 +47,6 @@ export function TrafficPage() {
               {isEngineer ? "Engineer view" : "Executive view"}
             </Badge>
             <MetricMethodologyBadge />
-            <InfoTooltip
-              label="About traffic volume and session metrics"
-              content="Traffic volume uses syslog-based accounting (eff_sentbyte/eff_rcvdbyte), not wire-rate SNMP. Closed sessions exclude session-start and keep-alive log IDs. CPS is sourced only from device health setup_rate_cps telemetry, never from traffic log counts."
-            />
           </>
         }
       />
@@ -63,10 +58,8 @@ export function TrafficPage() {
         query={bandwidth}
       />
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
-        <TalkersPanel filters={filters} isEngineer={isEngineer} query={talkers} />
-        <DestinationsPanel filters={filters} isEngineer={isEngineer} query={destinations} />
-      </div>
+      <TalkersPanel filters={filters} isEngineer={isEngineer} query={talkers} />
+      <DestinationsPanel filters={filters} isEngineer={isEngineer} query={destinations} />
 
       <ServicesPanel filters={filters} query={services} />
 

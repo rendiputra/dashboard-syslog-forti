@@ -191,12 +191,15 @@ describe("ExecutiveOverviewPage", () => {
     expect(within(wan).getByText(/not wire-rate SNMP/i)).toBeVisible();
 
     const posture = screen.getByRole("region", { name: "Security & operational posture" });
-    expect(within(posture).getByRole("heading", { name: "Security posture" })).toBeVisible();
+    expect(within(posture).queryByRole("heading", { name: "Security posture" })).not.toBeInTheDocument();
     expect(within(posture).getByRole("heading", { name: "SD-WAN status" })).toBeVisible();
     expect(within(posture).getByRole("heading", { name: "Conserve mode" })).toBeVisible();
     expect(within(posture).getByRole("heading", { name: "Admin config changes" })).toBeVisible();
     expect(within(posture).getByText("7")).toBeVisible();
-    expect(within(posture).getByRole("link", { name: /review security/i })).toHaveAttribute(
+    expect(within(posture).getByText(/Active healthchecks/)).toBeVisible();
+    expect(within(posture).queryByText(/1 healthchecks/)).not.toBeInTheDocument();
+    expect(within(posture).getByRole("button", { name: "About operational posture" })).toBeVisible();
+    expect(within(summary).getByRole("link", { name: "Review security" })).toHaveAttribute(
       "href",
       "/security",
     );
@@ -204,6 +207,8 @@ describe("ExecutiveOverviewPage", () => {
       "href",
       "/sdwan",
     );
+    expect(within(posture).queryByRole("button", { name: /About high and critical threats/i })).not.toBeInTheDocument();
+    expect(within(posture).queryByRole("button", { name: /About SD-WAN healthchecks/i })).not.toBeInTheDocument();
 
     const talkers = screen.getByRole("region", { name: "Top talkers" });
     expect(within(talkers).getByText("10.20.30.40")).toBeVisible();
@@ -393,6 +398,121 @@ describe("ExecutiveOverviewPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("pluralizes SD-WAN status healthchecks and renders single-line KPI values", async () => {
+    const fixture = overviewFixture();
+    server.use(
+      http.get("*/api/v1/executive/overview", () =>
+        HttpResponse.json({
+          data: {
+            ...fixture,
+            sdwan: { healthchecks: [fixture.sdwan.healthchecks[0]!] },
+          },
+        }),
+      ),
+    );
+    renderOverview("/executive?view=exec&range=6h");
+    const posture = await screen.findByRole("region", { name: "Security & operational posture" });
+    await within(posture).findByRole("heading", { name: "SD-WAN status" });
+    expect(within(posture).getByText(/^Active healthcheck\./)).toBeVisible();
+    expect(within(posture).queryByText(/Active healthchecks/)).not.toBeInTheDocument();
+    expect(within(posture).queryByText(/1 healthchecks/)).not.toBeInTheDocument();
+  });
+
+  it("hides duplicate WAN interface subtitles and formats tiny non-zero Mbps rates", async () => {
+    const fixture = overviewFixture();
+    server.use(
+      http.get("*/api/v1/executive/overview", () =>
+        HttpResponse.json({
+          data: {
+            ...fixture,
+            wan_interfaces: [
+              {
+                ...fixture.wan_interfaces[0]!,
+                devid: "FGT-01",
+                interface_name: "wan1",
+                display_label: "wan1",
+                tx_mbps: 0.004,
+                rx_mbps: 0.0009,
+              },
+            ],
+          },
+        }),
+      ),
+    );
+    renderOverview("/executive?view=eng&range=6h");
+    const wan = await screen.findByRole("region", { name: "WAN utilization" });
+    const table = await within(wan).findByRole("table", { name: "WAN interface utilization" });
+    expect(within(table).getAllByText("wan1")).toHaveLength(1);
+    expect(within(table).getAllByText("< 0.01")).toHaveLength(2);
+    expect(within(table).queryByText("0")).not.toBeInTheDocument();
+  });
+
+  it("aggregates multi-device bandwidth rows into one point per bucket in the overview chart", async () => {
+    const MIB = 1024 ** 2;
+    server.use(
+      http.get("*/api/v1/traffic/bandwidth", () =>
+        HttpResponse.json({
+          data: [
+            {
+              bucket: "2026-12-18T00:00:00.000Z",
+              devid: "FGT-01",
+              vd: "root",
+              vwlname: "INET-HQ",
+              sent_bytes: 100 * MIB,
+              rcvd_bytes: 200 * MIB,
+              closed_cnt: 10,
+              log_cnt: 20,
+            },
+            {
+              bucket: "2026-12-18T00:00:00.000Z",
+              devid: "FGT-02",
+              vd: "root",
+              vwlname: "INET-DC",
+              sent_bytes: 300 * MIB,
+              rcvd_bytes: 500 * MIB,
+              closed_cnt: 30,
+              log_cnt: 40,
+            },
+          ],
+        }),
+      ),
+    );
+    renderOverview("/executive?view=exec&range=6h");
+    await screen.findByRole("region", { name: "Traffic volume trend" });
+
+    let trendOption: Record<string, unknown> | undefined;
+    await waitFor(() => {
+      trendOption = chartMocks.chart.setOption.mock.calls
+        .map((call) => call[0] as Record<string, unknown>)
+        .find((option) => {
+          const series = option.series as Array<{ name?: string }> | undefined;
+          return Boolean(series?.some((item) => item.name === "Sent"));
+        });
+      expect(trendOption).toBeDefined();
+    });
+
+    const series = trendOption?.series as Array<{
+      name: string;
+      data: Array<[number, number]>;
+    }>;
+    for (const item of series) {
+      expect(item.data).toHaveLength(1);
+    }
+    expect(series[0]?.data[0]?.[1]).toBe(400 * MIB);
+    expect(series[1]?.data[0]?.[1]).toBe(700 * MIB);
+    expect(series[2]?.data[0]?.[1]).toBe(1100 * MIB);
+  });
+
+  it("supports explicit ?view=exec for admin and does not render duplicate refresh controls in the page header", async () => {
+    renderOverview("/executive?view=exec&range=6h");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Executive overview" }),
+    ).toBeVisible();
+    expect(await screen.findByText("10.00 GB")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Refresh$/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Last updated:/)).not.toBeInTheDocument();
+  });
+
   it("shows empty DataTable states with guidance actions in engineer view", async () => {
     mockEmptyFor15mOnly();
     renderOverview("/executive?view=eng&range=15m");
@@ -407,7 +527,7 @@ describe("ExecutiveOverviewPage", () => {
 
   it("renders engineer dense tables, scan indicators, copy actions, click-to-filter and forensic links", async () => {
     const user = userEvent.setup();
-    const { container } = renderOverview("/executive?view=exec&range=6h");
+    const { container } = renderOverview("/executive?view=eng&range=6h");
 
     expect(
       await screen.findByRole("heading", { level: 1, name: "Engineer overview" }),

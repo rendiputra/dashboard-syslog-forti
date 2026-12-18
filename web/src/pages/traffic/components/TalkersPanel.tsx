@@ -50,7 +50,7 @@ function buildTalkerColumns(
         sortValue: (row) => row.srcip,
         cell: (row) => (
           <div className="min-w-36">
-            <code className="type-mono-data text-foreground">{row.srcip}</code>
+            <code className="type-mono-data whitespace-nowrap text-foreground">{row.srcip}</code>
             <span className="block text-xs text-muted-foreground">
               {row.app || "Unknown application"} · {row.user || "Unauthenticated"}
             </span>
@@ -62,7 +62,7 @@ function buildTalkerColumns(
         header: "Device / VDOM",
         sortValue: (row) => `${row.devid}/${row.vd}`,
         cell: (row) => (
-          <span className="text-sm text-foreground">
+          <span className="whitespace-nowrap text-sm text-foreground">
             {row.devid} / {row.vd}
           </span>
         ),
@@ -73,9 +73,9 @@ function buildTalkerColumns(
         align: "right",
         sortValue: (row) => row.sent_bytes + row.rcvd_bytes,
         cell: (row) => (
-          <span className="tabular-nums">
+          <span className="whitespace-nowrap tabular-nums">
             {formatBytes(row.sent_bytes + row.rcvd_bytes)}
-            <span className="block text-xs text-muted-foreground">
+            <span className="block whitespace-nowrap text-xs text-muted-foreground">
               {formatNumber(row.closed_cnt)} closed sessions
             </span>
           </span>
@@ -95,7 +95,7 @@ function buildTalkerColumns(
           <Link
             to={endpointTraceHref(filters, row.srcip)}
             aria-label={`Trace source IP ${row.srcip}`}
-            className="type-mono-data inline-flex min-h-11 items-center rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="type-mono-data inline-flex min-h-11 items-center whitespace-nowrap rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             {row.srcip}
           </Link>
@@ -121,7 +121,7 @@ function buildTalkerColumns(
       sortValue: (row) => row.app,
       cell: (row) => (
         <div className="min-w-36">
-          <span className="text-foreground">{row.app || "Unknown"}</span>
+          <span className="whitespace-nowrap text-foreground">{row.app || "Unknown"}</span>
           <span className="block text-xs text-muted-foreground">
             {row.appcat || "Uncategorized"} · risk {row.apprisk || "unknown"} ·{" "}
             {row.user || "unauthenticated"}
@@ -134,28 +134,36 @@ function buildTalkerColumns(
       header: "Sent",
       align: "right",
       sortValue: (row) => row.sent_bytes,
-      cell: (row) => <span className="tabular-nums">{formatBytes(row.sent_bytes)}</span>,
+      cell: (row) => (
+        <span className="whitespace-nowrap tabular-nums">{formatBytes(row.sent_bytes)}</span>
+      ),
     },
     {
       key: "received",
       header: "Received",
       align: "right",
       sortValue: (row) => row.rcvd_bytes,
-      cell: (row) => <span className="tabular-nums">{formatBytes(row.rcvd_bytes)}</span>,
+      cell: (row) => (
+        <span className="whitespace-nowrap tabular-nums">{formatBytes(row.rcvd_bytes)}</span>
+      ),
     },
     {
       key: "uniq_dst_ips",
       header: "Unique destination IPs",
       align: "right",
       sortValue: (row) => row.uniq_dst_ips,
-      cell: (row) => <span className="tabular-nums">{formatNumber(row.uniq_dst_ips)}</span>,
+      cell: (row) => (
+        <span className="whitespace-nowrap tabular-nums">{formatNumber(row.uniq_dst_ips)}</span>
+      ),
     },
     {
       key: "uniq_dst_ports",
       header: "Unique destination ports",
       align: "right",
       sortValue: (row) => row.uniq_dst_ports,
-      cell: (row) => <span className="tabular-nums">{formatNumber(row.uniq_dst_ports)}</span>,
+      cell: (row) => (
+        <span className="whitespace-nowrap tabular-nums">{formatNumber(row.uniq_dst_ports)}</span>
+      ),
     },
     scanColumn,
   ];

@@ -40,6 +40,7 @@ export interface GlobalFilters {
   setSite: (site: string) => void;
   setDevid: (devid: string) => void;
   setVd: (vd: string) => void;
+  setView: (view: GlobalView) => void;
   setRefresh: (seconds: RefreshInterval) => void;
 }
 
@@ -94,8 +95,11 @@ export function useGlobalFilters(): GlobalFilters {
     // Explicit dependencies: URL param changes recompute; preset mode recomputes on each access.
   }, [fromParam, isPreset, rangePreset, toParam]);
 
-  const routeFallback: GlobalView = location.pathname === "/executive" ? "exec" : "eng";
-  const view: GlobalView = role === "executive" ? "exec" : role ? "eng" : routeFallback;
+  const viewParam = params.get("view");
+  const explicitView: GlobalView | null =
+    viewParam === "exec" || viewParam === "eng" ? viewParam : null;
+  const defaultView: GlobalView = location.pathname === "/executive" ? "exec" : "eng";
+  const view: GlobalView = role === "executive" ? "exec" : (explicitView ?? defaultView);
 
   const refreshRaw = Number(params.get("refresh") ?? "0");
   const refreshSeconds: RefreshInterval =
@@ -170,6 +174,15 @@ export function useGlobalFilters(): GlobalFilters {
     [update],
   );
 
+  const setView = useCallback(
+    (nextView: GlobalView) => {
+      update((next) => {
+        next.set("view", nextView);
+      });
+    },
+    [update],
+  );
+
   const setRefresh = useCallback(
     (seconds: RefreshInterval) => {
       update((next) => {
@@ -196,6 +209,7 @@ export function useGlobalFilters(): GlobalFilters {
     setSite,
     setDevid,
     setVd,
+    setView,
     setRefresh,
   };
 }

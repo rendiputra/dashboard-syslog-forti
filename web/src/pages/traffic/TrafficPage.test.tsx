@@ -126,8 +126,8 @@ describe("TrafficPage", () => {
     expect(await screen.findByText("Engineer view")).toBeVisible();
     expect(screen.getByRole("button", { name: /syslog volume accounting/i })).toBeVisible();
     expect(
-      screen.getByRole("button", { name: "About traffic volume and session metrics" }),
-    ).toBeVisible();
+      screen.queryByRole("button", { name: "About traffic volume and session metrics" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByText(/Kirim|Terima|Kelompokan|Tampilkan|Muat ulang|Terakhir diperbarui/i),
     ).not.toBeInTheDocument();
@@ -269,6 +269,107 @@ describe("TrafficPage", () => {
     expect(within(bandwidth).getByText(/grouped by SD-WAN rule/i)).toBeVisible();
   });
 
+  it("renders unique Services chart labels and formatted byte tooltips for rows sharing HTTPS:443", async () => {
+    server.use(
+      http.get("*/api/v1/traffic/services", () =>
+        HttpResponse.json({
+          data: [
+            {
+              devid: "FGT-01",
+              vd: "root",
+              service: "HTTPS",
+              app: "Web browsing",
+              appcat: "Web",
+              apprisk: "low",
+              dstport: 443,
+              proto: 6,
+              action: "accept",
+              sent_bytes: 100 * 1024 ** 2,
+              rcvd_bytes: 300 * 1024 ** 2,
+              closed_cnt: 10,
+            },
+            {
+              devid: "FGT-02",
+              vd: "root",
+              service: "HTTPS",
+              app: "Web browsing",
+              appcat: "Web",
+              apprisk: "low",
+              dstport: 443,
+              proto: 6,
+              action: "accept",
+              sent_bytes: 50 * 1024 ** 2,
+              rcvd_bytes: 50 * 1024 ** 2,
+              closed_cnt: 5,
+            },
+            {
+              devid: "FGT-01",
+              vd: "root",
+              service: "HTTPS",
+              app: "",
+              appcat: "Uncategorized",
+              apprisk: "high",
+              dstport: 443,
+              proto: 6,
+              action: "accept",
+              sent_bytes: 10 * 1024 ** 2,
+              rcvd_bytes: 10 * 1024 ** 2,
+              closed_cnt: 1,
+            },
+            {
+              devid: "FGT-01",
+              vd: "root",
+              service: "HTTPS",
+              app: "SSL",
+              appcat: "Web",
+              apprisk: "low",
+              dstport: 443,
+              proto: 17,
+              action: "accept",
+              sent_bytes: 1 * 1024 ** 2,
+              rcvd_bytes: 1 * 1024 ** 2,
+              closed_cnt: 1,
+            },
+          ],
+        }),
+      ),
+    );
+    renderTraffic("/traffic?view=eng&range=6h");
+    await screen.findByRole("region", { name: "Top services" });
+
+    let servicesOption: Record<string, unknown> | undefined;
+    await waitFor(() => {
+      servicesOption = chartMocks.chart.setOption.mock.calls
+        .map((call) => call[0] as Record<string, unknown>)
+        .find((option) => {
+          const yAxis = option.yAxis as { type?: string } | undefined;
+          return yAxis?.type === "category";
+        });
+      expect(servicesOption).toBeDefined();
+    });
+
+    const yAxis = servicesOption?.yAxis as { data: string[] };
+    expect(yAxis.data).toHaveLength(3);
+    expect(new Set(yAxis.data).size).toBe(yAxis.data.length);
+    expect(yAxis.data).toContain("HTTPS:443 · Web browsing");
+    expect(yAxis.data).toContain("HTTPS:443 · Unknown");
+    expect(yAxis.data).toContain("HTTPS:443 · SSL");
+
+    const tooltip = servicesOption?.tooltip as {
+      formatter: (params: unknown) => string;
+    };
+    const html = tooltip.formatter([
+      {
+        axisValue: "HTTPS:443 · Web browsing",
+        seriesName: "Volume",
+        marker: "",
+        value: 500 * 1024 ** 2,
+      },
+    ]);
+    expect(html).toContain("HTTPS:443 · Web browsing");
+    expect(html).toContain("500.00 MB");
+  });
+
   it("renders destinations with ISO country badges and policies with status/zero-hit filtering", async () => {
     const user = userEvent.setup();
     renderTraffic("/traffic?view=eng&range=6h");
@@ -303,6 +404,75 @@ describe("TrafficPage", () => {
     expect(within(policyTable).queryByText("Allow web outbound")).not.toBeInTheDocument();
     expect(within(policyTable).getByText("Unused guest rule")).toBeVisible();
     expect(within(policyTable).getByText("Disabled legacy rule")).toBeVisible();
+  });
+
+  it("renders country/city without duplicate Reserved / Unknown and shows one em dash for empty direction", async () => {
+    const baseDestination = destinationsFixture()[0]!;
+    const reservedDestination = destinationsFixture()[2]!;
+    server.use(
+      http.get("*/api/v1/traffic/destinations", () =>
+        HttpResponse.json({
+          data: [
+            {
+              ...baseDestination,
+              dstip: "203.0.113.11",
+              dhost: "known.example.com",
+              dstcountry: "United States",
+              iso2: null,
+              city: null,
+            },
+            {
+              ...reservedDestination,
+              dstip: "192.0.2.99",
+              dstcountry: "Reserved",
+              iso2: null,
+              city: null,
+            },
+          ],
+        }),
+      ),
+      http.get("*/api/v1/traffic/policies", () =>
+        HttpResponse.json({
+          data: [
+            {
+              ...policiesFixture()[0]!,
+              policyid: 201,
+              policyname: "Empty interface rule",
+              srcintf: "",
+              dstintf: "",
+            },
+          ],
+        }),
+      ),
+    );
+    renderTraffic("/traffic?view=eng&range=6h");
+
+    const destinations = await screen.findByRole("region", { name: "Top destinations" });
+    const destinationsTable = await within(destinations).findByRole("table", {
+      name: "Top destinations",
+    });
+    await within(destinationsTable).findByText("known.example.com");
+    const knownRow = within(destinationsTable)
+      .getByText("known.example.com")
+      .closest("tr") as HTMLElement;
+    expect(within(knownRow).getByText("United States")).toBeVisible();
+    expect(within(knownRow).queryByText("Reserved / Unknown")).not.toBeInTheDocument();
+
+    const reservedRow = within(destinationsTable)
+      .getByText("192.0.2.99")
+      .closest("tr") as HTMLElement;
+    expect(within(reservedRow).getAllByText("Reserved / Unknown")).toHaveLength(1);
+
+    const policies = await screen.findByRole("region", { name: "Policy effectiveness" });
+    const policyTable = await within(policies).findByRole("table", {
+      name: "Policy effectiveness",
+    });
+    const policyRow = within(policyTable)
+      .getByText("Empty interface rule")
+      .closest("tr") as HTMLElement;
+    const directionCell = within(policyRow).getAllByRole("cell")[1] as HTMLElement;
+    expect(directionCell).toHaveTextContent("—");
+    expect(directionCell).not.toHaveTextContent("→");
   });
 
   it("shows an empty zero-hit filter state with a reset action", async () => {

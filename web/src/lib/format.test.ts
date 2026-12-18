@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { browserTimezone, formatBytes, formatCompact, formatDateTime, formatNumber, formatRange } from "./format";
+import {
+  browserTimezone,
+  formatBytes,
+  formatCompact,
+  formatDateTime,
+  formatMbps,
+  formatNumber,
+  formatRange,
+} from "./format";
 
 describe("en-US formatters", () => {
   it("formats numbers with English separators and handles nullish values", () => {
@@ -24,6 +32,14 @@ describe("en-US formatters", () => {
     expect(formatDateTime("not-a-date")).toBe("—");
     expect(formatDateTime(null)).toBe("—");
     expect(formatRange(iso, "2026-12-16T13:00:00.000Z")).toContain("–");
+  });
+
+  it("formats small non-zero Mbps rates as < 0.01", () => {
+    expect(formatMbps(0.004)).toBe("< 0.01");
+    expect(formatMbps(0)).toBe("0");
+    expect(formatMbps(0.01)).toBe("0.01");
+    expect(formatMbps(120.5)).toBe("120.5");
+    expect(formatMbps(null)).toBe("—");
   });
 
   it("returns a browser timezone or local fallback", () => {

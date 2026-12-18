@@ -1,5 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { GlobalFilters } from "@/hooks/useGlobalFilters";
+import { countryPresentation } from "../traffic-utils";
 import type { DestinationRow } from "@/lib/api/moduleTypes";
 import { formatBytes, formatNumber } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
@@ -18,19 +19,17 @@ interface DestinationsPanelProps {
 const EMPTY_DESTINATIONS: DestinationRow[] = [];
 
 function CountryCell({ row }: { row: DestinationRow }) {
-  const iso2 = row.iso2?.trim();
+  const country = countryPresentation(row);
   return (
     <div className="min-w-32">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-foreground">{row.dstcountry || "Reserved / Unknown"}</span>
-        {iso2 ? (
-          <Badge variant="outline">{iso2}</Badge>
-        ) : (
-          <span className="text-xs text-muted-foreground">Reserved / Unknown</span>
-        )}
+        <span className="whitespace-nowrap text-foreground">{country.countryLabel}</span>
+        {country.iso2 ? <Badge variant="outline">{country.iso2}</Badge> : null}
       </div>
-      {row.city?.city ? (
-        <span className="block text-xs text-muted-foreground">{row.city.city}</span>
+      {country.city ? (
+        <span className="block whitespace-nowrap text-xs text-muted-foreground">
+          {country.city}
+        </span>
       ) : null}
     </div>
   );
@@ -46,8 +45,8 @@ function buildDestinationColumns(
     sortValue: (row) => row.service,
     cell: (row) => (
       <div>
-        <span className="text-foreground">{row.service || "Unknown"}</span>
-        <span className="block text-xs tabular-nums text-muted-foreground">
+        <span className="whitespace-nowrap text-foreground">{row.service || "Unknown"}</span>
+        <span className="block whitespace-nowrap text-xs tabular-nums text-muted-foreground">
           {row.dstport}/{row.proto}
         </span>
       </div>
@@ -58,7 +57,9 @@ function buildDestinationColumns(
     header: "Unique source IPs",
     align: "right",
     sortValue: (row) => row.uniq_src_ips,
-    cell: (row) => <span className="tabular-nums">{formatNumber(row.uniq_src_ips)}</span>,
+    cell: (row) => (
+      <span className="whitespace-nowrap tabular-nums">{formatNumber(row.uniq_src_ips)}</span>
+    ),
   };
   const volumeColumn: DataTableColumn<DestinationRow> = {
     key: "volume",
@@ -66,7 +67,9 @@ function buildDestinationColumns(
     align: "right",
     sortValue: (row) => row.sent_bytes + row.rcvd_bytes,
     cell: (row) => (
-      <span className="tabular-nums">{formatBytes(row.sent_bytes + row.rcvd_bytes)}</span>
+      <span className="whitespace-nowrap tabular-nums">
+        {formatBytes(row.sent_bytes + row.rcvd_bytes)}
+      </span>
     ),
   };
 
@@ -76,18 +79,24 @@ function buildDestinationColumns(
         key: "destination",
         header: "Destination",
         sortValue: (row) => row.dhost || row.dstip,
-        cell: (row) => (
-          <div className="min-w-36">
-            <span className="font-medium text-foreground">{row.dhost || "No hostname"}</span>
-            <span className="block">
-              <code className="type-mono-data">{row.dstip}</code>
-            </span>
-            <span className="block text-xs text-muted-foreground">
-              {row.dstcountry || "Reserved / Unknown"}
-              {row.iso2 ? ` · ${row.iso2}` : ""}
-            </span>
-          </div>
-        ),
+        cell: (row) => {
+          const country = countryPresentation(row);
+          return (
+            <div className="min-w-36">
+              <span className="whitespace-nowrap font-medium text-foreground">
+                {row.dhost || "No hostname"}
+              </span>
+              <span className="block whitespace-nowrap">
+                <code className="type-mono-data whitespace-nowrap">{row.dstip}</code>
+              </span>
+              <span className="block whitespace-nowrap text-xs text-muted-foreground">
+                {country.countryLabel}
+                {country.iso2 ? ` · ${country.iso2}` : ""}
+                {country.city ? ` · ${country.city}` : ""}
+              </span>
+            </div>
+          );
+        },
       },
       serviceColumn,
       sourcesColumn,

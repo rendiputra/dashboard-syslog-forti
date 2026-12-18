@@ -1,10 +1,10 @@
 import { useState } from "react";
+import { Check } from "lucide-react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { GlobalFilters } from "@/hooks/useGlobalFilters";
 import type { PolicyRow } from "@/lib/api/moduleTypes";
 import { formatBytes, formatNumber } from "@/lib/format";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 import { DataTable, type DataTableColumn } from "@/components/primitives/DataTable";
 import { MonoText } from "@/components/primitives/MonoText";
 import { StatusBadge } from "@/components/primitives/StatusBadge";
@@ -18,6 +18,14 @@ interface PoliciesPanelProps {
 }
 
 const EMPTY_POLICIES: PolicyRow[] = [];
+
+/** Renders a single em dash instead of "— → —" when both interfaces are empty. */
+export function formatPolicyDirection(srcintf: string, dstintf: string): string {
+  const src = srcintf.trim();
+  const dst = dstintf.trim();
+  if (!src && !dst) return "—";
+  return `${src || "—"} → ${dst || "—"}`;
+}
 
 function buildColumns(isEngineer: boolean): DataTableColumn<PolicyRow>[] {
   const policyColumn: DataTableColumn<PolicyRow> = {
@@ -36,7 +44,7 @@ function buildColumns(isEngineer: boolean): DataTableColumn<PolicyRow>[] {
           ) : (
             <span className="tabular-nums">{row.policyid}</span>
           )}
-          <span>
+          <span className="whitespace-nowrap">
             · {row.devid}/{row.vd}
           </span>
         </span>
@@ -48,8 +56,8 @@ function buildColumns(isEngineer: boolean): DataTableColumn<PolicyRow>[] {
     header: "Direction",
     sortValue: (row) => `${row.srcintf}/${row.dstintf}`,
     cell: (row) => (
-      <span className="type-mono-data text-xs">
-        {row.srcintf || "—"} → {row.dstintf || "—"}
+      <span className="type-mono-data whitespace-nowrap text-xs">
+        {formatPolicyDirection(row.srcintf, row.dstintf)}
       </span>
     ),
   };
@@ -67,14 +75,18 @@ function buildColumns(isEngineer: boolean): DataTableColumn<PolicyRow>[] {
     header: "Hits",
     align: "right",
     sortValue: (row) => row.hit_count,
-    cell: (row) => <span className="tabular-nums">{formatNumber(row.hit_count)}</span>,
+    cell: (row) => (
+      <span className="whitespace-nowrap tabular-nums">{formatNumber(row.hit_count)}</span>
+    ),
   };
   const volumeColumn: DataTableColumn<PolicyRow> = {
     key: "volume",
     header: "Volume",
     align: "right",
     sortValue: (row) => row.total_bytes,
-    cell: (row) => <span className="tabular-nums">{formatBytes(row.total_bytes)}</span>,
+    cell: (row) => (
+      <span className="whitespace-nowrap tabular-nums">{formatBytes(row.total_bytes)}</span>
+    ),
   };
 
   if (!isEngineer) {
@@ -96,17 +108,31 @@ export function PoliciesPanel({ filters, isEngineer, query }: PoliciesPanelProps
         title="Policy effectiveness & rule hygiene"
         description="Policy hits from the one-hour rollup. Policies with no hits are labeled zero-hit."
         actions={
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id="zero-hit-only"
-              checked={zeroHitOnly}
-              onCheckedChange={(value) => setZeroHitOnly(value === true)}
-              aria-label="Zero-hit policies only"
-            />
-            <Label htmlFor="zero-hit-only" className="cursor-pointer text-sm">
-              Zero-hit policies only
-            </Label>
-          </div>
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={zeroHitOnly}
+            onClick={() => setZeroHitOnly((previous) => !previous)}
+            className={cn(
+              "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+              zeroHitOnly
+                ? "border-primary bg-secondary text-foreground"
+                : "border-border bg-card text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border-2 transition-colors",
+                zeroHitOnly
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-background",
+              )}
+            >
+              {zeroHitOnly ? <Check className="h-3 w-3" aria-hidden="true" /> : null}
+            </span>
+            Zero-hit policies only
+          </button>
         }
       >
         <DataTable

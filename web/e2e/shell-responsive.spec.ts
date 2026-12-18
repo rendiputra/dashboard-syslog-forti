@@ -190,12 +190,16 @@ test.describe("responsive shell", () => {
     await expect(moreButton).toBeFocused();
   });
 
-  test("keyboard-only navigation: skip link, nav, theme toggle, filters and dropdown Escape", async ({ page }) => {
+  test("keyboard-only navigation: skip link, nav, view switch, theme toggle, filters and dropdown Escape", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
     await mockApi(page);
     await page.goto("/traffic?view=eng");
     await expect(page.getByRole("navigation", { name: "Primary navigation", exact: true })).toBeVisible();
-    await expect(page.getByRole("group", { name: "View" })).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "View" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Engineer", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
 
     await page.keyboard.press("Tab");
     const skip = await activeElementInfo(page);
@@ -212,6 +216,10 @@ test.describe("responsive shell", () => {
 
     await page.goto("/traffic?view=eng");
     await expect(page.getByRole("navigation", { name: "Primary navigation", exact: true })).toBeVisible();
+
+    await tabUntil(page, /^Executive$/);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/view=exec/);
 
     await tabUntil(page, /Switch to Dark theme/);
     await page.keyboard.press("Enter");
@@ -234,17 +242,17 @@ test.describe("responsive shell", () => {
     await expect(page.getByRole("listbox")).toBeHidden();
   });
 
-  test("URL share/restore preserves range, device and VDOM after reload", async ({ page }) => {
+  test("URL share/restore preserves range, device, VDOM and view after reload", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
     await mockApi(page);
-    const deepUrl = "/traffic?range=6h&devid=FGT-01&vd=root";
+    const deepUrl = "/traffic?range=6h&devid=FGT-01&vd=root&view=exec";
     await page.goto(deepUrl);
     await expect(page.getByRole("navigation", { name: "Primary navigation", exact: true })).toBeVisible();
 
     await expect(page.getByRole("combobox", { name: "Time range" })).toContainText("Last 6 hours");
     await expect(page.getByRole("combobox", { name: "Device" })).toContainText("FGT-01");
     await expect(page.getByRole("button", { name: "Remove VDOM: root filter" })).toBeVisible();
-    await expect(page.getByRole("group", { name: "View" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Executive", exact: true })).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "More filters" }).click();
     await expect(page.getByRole("combobox", { name: "VDOM" })).toContainText("root");
 
@@ -253,9 +261,11 @@ test.describe("responsive shell", () => {
     await expect(page.getByRole("combobox", { name: "Time range" })).toContainText("Last 6 hours");
     await expect(page.getByRole("combobox", { name: "Device" })).toContainText("FGT-01");
     await expect(page.getByRole("button", { name: "Remove VDOM: root filter" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Executive", exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(page).toHaveURL(/range=6h/);
     await expect(page).toHaveURL(/devid=FGT-01/);
     await expect(page).toHaveURL(/vd=root/);
+    await expect(page).toHaveURL(/view=exec/);
   });
 
   test("axe scan on the shell reports zero serious/critical violations in Light and Dark themes", async ({ page }) => {

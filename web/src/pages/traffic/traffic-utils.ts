@@ -95,3 +95,35 @@ export function filteredPolicies<T extends { zero_hit: boolean; hit_count: numbe
   if (!zeroHitOnly) return rows;
   return rows.filter((row) => row.zero_hit || row.hit_count === 0);
 }
+
+export interface CountryPresentation {
+  known: boolean;
+  countryLabel: string;
+  iso2: string | null;
+  city: string | null;
+}
+
+const UNKNOWN_COUNTRY_VALUES = new Set(["", "reserved", "unknown", "reserved / unknown"]);
+
+/**
+ * Resolves destination country/city display without duplicating "Reserved / Unknown"
+ * or showing a fake unknown city under a known country.
+ */
+export function countryPresentation(row: {
+  dstcountry: string;
+  iso2: string | null;
+  city: { city?: string } | null;
+}): CountryPresentation {
+  const country = row.dstcountry?.trim() ?? "";
+  const iso2 = row.iso2?.trim() || null;
+  const normalized = country.toLowerCase();
+  const city = row.city?.city?.trim() || null;
+  if (UNKNOWN_COUNTRY_VALUES.has(normalized)) {
+    if (normalized === "" && iso2) {
+      return { known: true, countryLabel: iso2, iso2: null, city };
+    }
+    return { known: false, countryLabel: "Reserved / Unknown", iso2: null, city: null };
+  }
+  const showIso = iso2 && iso2.toLowerCase() !== normalized ? iso2 : null;
+  return { known: true, countryLabel: country, iso2: showIso, city };
+}

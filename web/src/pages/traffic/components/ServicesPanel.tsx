@@ -13,24 +13,142 @@ interface ServicesPanelProps {
   query: UseQueryResult<ServiceRow[]>;
 }
 
-function rowVolume(row: ServiceRow): number {
+export interface AggregatedServiceRow {
+  key: string;
+  service: string;
+  app: string;
+  appcat: string;
+  apprisk: string;
+  dstport: number;
+  proto: number;
+  sent_bytes: number;
+  rcvd_bytes: number;
+  closed_cnt: number;
+  label: string;
+}
+
+const RISK_RANK: Record<string, number> = {
+  critical: 4,
+  high: 3,
+  medium: 2,
+  low: 1,
+};
+
+function riskRank(risk: string): number {
+  return RISK_RANK[risk.trim().toLowerCase()] ?? 0;
+}
+
+function protoLabel(proto: number): string {
+  if (proto === 6) return "TCP";
+  if (proto === 17) return "UDP";
+  return String(proto);
+}
+
+function baseServiceLabel(row: AggregatedServiceRow): string {
+  const service = row.service.trim();
+  const app = row.app.trim();
+  const primary = service || app || "Unknown";
+  const appLabel = app || "Unknown";
+  if (primary.toLowerCase() === appLabel.toLowerCase()) {
+    return `${primary}:${row.dstport}`;
+  }
+  return `${primary}:${row.dstport} · ${appLabel}`;
+}
+
+/**
+ * Aggregates rows across devices by (service, app, dstport, proto) so the
+ * bar chart never shows duplicate labels like four separate "HTTPS:443" bars.
+ * Labels are disambiguated with the protocol only if an aggregated label still
+ * collides (for example TCP vs UDP on the same port).
+ */
+export function aggregateServiceRows(rows: ServiceRow[]): AggregatedServiceRow[] {
+  const groups = new Map<string, AggregatedServiceRow>();
+  for (const row of rows) {
+    const service = row.service.trim();
+    const app = row.app.trim();
+    const appKey = app || "Unknown";
+    const key = `${service}\u0000${appKey}\u0000${row.dstport}\u0000${row.proto}`;
+    const existing = groups.get(key);
+    if (existing) {
+      existing.sent_bytes += row.sent_bytes;
+      existing.rcvd_bytes += row.rcvd_bytes;
+      existing.closed_cnt += row.closed_cnt;
+      if (riskRank(row.apprisk) > riskRank(existing.apprisk)) existing.apprisk = row.apprisk;
+      if (!existing.appcat && row.appcat) existing.appcat = row.appcat;
+    } else {
+      groups.set(key, {
+        key,
+        service,
+        app,
+        appcat: row.appcat,
+        apprisk: row.apprisk,
+        dstport: row.dstport,
+        proto: row.proto,
+        sent_bytes: row.sent_bytes,
+        rcvd_bytes: row.rcvd_bytes,
+        closed_cnt: row.closed_cnt,
+        label: "",
+      });
+    }
+  }
+  const aggregated = [...groups.values()];
+  const baseLabels = aggregated.map((row) => baseServiceLabel(row));
+  const counts = new Map<string, number>();
+  for (const label of baseLabels) counts.set(label, (counts.get(label) ?? 0) + 1);
+  aggregated.forEach((row, index) => {
+    const base = baseLabels[index] ?? baseServiceLabel(row);
+    row.label = (counts.get(base) ?? 0) > 1 ? `${base} · ${protoLabel(row.proto)}` : base;
+  });
+  return aggregated;
+}
+
+function rowVolume(row: Pick<ServiceRow, "sent_bytes" | "rcvd_bytes">): number {
   return row.sent_bytes + row.rcvd_bytes;
+}
+
+interface ServiceTooltipParam {
+  axisValue?: string;
+  name?: string;
+  seriesName?: string;
+  marker?: string;
+  value?: number | string | Array<number | string>;
+}
+
+function formatServiceTooltip(params: ServiceTooltipParam | ServiceTooltipParam[]): string {
+  const items = Array.isArray(params) ? params : [params];
+  const first = items[0];
+  const label = first?.axisValue ?? first?.name ?? "";
+  const lines = items.map((item) => {
+    const raw = Array.isArray(item.value) ? item.value[1] : item.value;
+    const numeric = typeof raw === "number" ? raw : Number(raw);
+    const value = formatBytes(Number.isFinite(numeric) ? numeric : null);
+    return `${item.marker ?? ""}${item.seriesName ?? "Volume"}: ${value}`;
+  });
+  return [label, ...lines].join("<br/>");
 }
 
 function ServicesBarChart({ rows }: { rows: ServiceRow[] }) {
   const option = useMemo(() => {
-    const top = [...rows].sort((left, right) => rowVolume(right) - rowVolume(left)).slice(0, 10).reverse();
+    const aggregated = aggregateServiceRows(rows);
+    const top = [...aggregated]
+      .sort((left, right) => rowVolume(right) - rowVolume(left))
+      .slice(0, 10)
+      .reverse();
     return {
-      tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
-      grid: { left: 150, right: 24, top: 16, bottom: 28 },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: formatServiceTooltip,
+      },
+      grid: { left: 8, right: 24, top: 16, bottom: 28, containLabel: true },
       xAxis: {
         type: "value",
         axisLabel: { formatter: (value: number) => formatBytes(value) },
       },
       yAxis: {
         type: "category",
-        data: top.map((row) => `${row.service || row.app || "Unknown"}:${row.dstport}`),
-        axisLabel: { width: 140, overflow: "truncate" },
+        data: top.map((row) => row.label),
+        axisLabel: { width: 150, overflow: "truncate" },
       },
       series: [
         {
@@ -54,7 +172,9 @@ function ServicesBarChart({ rows }: { rows: ServiceRow[] }) {
 }
 
 function buildServicesTableData(rows: ServiceRow[]): ChartTableData {
-  const ranked = [...rows].sort((left, right) => rowVolume(right) - rowVolume(left));
+  const ranked = [...aggregateServiceRows(rows)].sort(
+    (left, right) => rowVolume(right) - rowVolume(left),
+  );
   return {
     columns: [
       { key: "service", label: "Service" },

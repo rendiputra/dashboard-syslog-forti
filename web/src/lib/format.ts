@@ -39,6 +39,13 @@ export function formatBytes(bytes: number | null | undefined): string {
   return `${v.toFixed(2)} ${units[i]}`;
 }
 
+/** Formats Mbps rates without rounding tiny non-zero values down to "0". */
+export function formatMbps(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  if (value > 0 && value < 0.01) return "< 0.01";
+  return formatNumber(value);
+}
+
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);

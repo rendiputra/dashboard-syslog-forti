@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { useGlobalFilters } from "./useGlobalFilters";
@@ -15,6 +15,10 @@ function wrapperAt(initialPath: string) {
   return function Wrapper({ children }: { children: ReactNode }) {
     return <MemoryRouter initialEntries={[initialPath]}>{children}</MemoryRouter>;
   };
+}
+
+function useFiltersAndLocation() {
+  return { filters: useGlobalFilters(), location: useLocation() };
 }
 
 
@@ -94,7 +98,7 @@ describe("useGlobalFilters (sliding window)", () => {
     expect(result.current.from).toBe("2026-12-13T00:00:00.000Z");
   });
 
-  it("view falls back to route without auth and ignores explicit ?view=exec|eng", () => {
+  it("view default: /executive and explicit ?view=exec|eng with URL persistence", () => {
     const defaultExecutive = renderHook(() => useGlobalFilters(), {
       wrapper: wrapperAt("/executive"),
     });
@@ -108,12 +112,25 @@ describe("useGlobalFilters (sliding window)", () => {
     expect(defaultEngineer.result.current.view).toBe("eng");
     defaultEngineer.unmount();
 
-    const ignoredViewParam = renderHook(() => useGlobalFilters(), {
+    const explicit = renderHook(() => useGlobalFilters(), {
       wrapper: wrapperAt("/traffic?range=6h&devid=FGT-01&view=exec"),
     });
-    expect(ignoredViewParam.result.current.view).toBe("eng");
-    expect(ignoredViewParam.result.current.rangePreset).toBe("6h");
-    expect(ignoredViewParam.result.current.devid).toBe("FGT-01");
-    ignoredViewParam.unmount();
+    expect(explicit.result.current.view).toBe("exec");
+    expect(explicit.result.current.rangePreset).toBe("6h");
+    expect(explicit.result.current.devid).toBe("FGT-01");
+    explicit.unmount();
+  });
+
+  it("setView shares/restores via URL and preserves existing filters", () => {
+    const { result } = renderHook(() => useFiltersAndLocation(), {
+      wrapper: wrapperAt("/traffic?range=6h&devid=FGT-01&view=eng"),
+    });
+    expect(result.current.filters.view).toBe("eng");
+    act(() => result.current.filters.setView("exec"));
+    expect(result.current.filters.view).toBe("exec");
+    const search = result.current.location.search;
+    expect(search).toContain("view=exec");
+    expect(search).toContain("range=6h");
+    expect(search).toContain("devid=FGT-01");
   });
 });

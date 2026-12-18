@@ -384,7 +384,7 @@ test.describe("QA hardening: reduced motion, keyboard, landmarks, design-system 
     await mockApi(page);
     const issues = trackConsole(page);
     await page.goto("/executive?range=6h&view=exec");
-    await expect(page.getByRole("heading", { level: 1, name: "Engineer overview" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Executive overview" })).toBeVisible();
     await expect(page.getByRole("table", { name: "WAN interface utilization" })).toBeVisible();
 
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -480,7 +480,7 @@ test.describe("QA hardening: reduced motion, keyboard, landmarks, design-system 
     await page.keyboard.press("Enter");
 
     await expect(page).toHaveURL(/\/executive\?view=exec/);
-    await expect(page.getByRole("heading", { level: 1, name: "Engineer overview" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Executive overview" })).toBeVisible();
     await page.waitForTimeout(100);
     expect(issues).toEqual([]);
   });
@@ -496,7 +496,7 @@ test.describe("QA hardening: reduced motion, keyboard, landmarks, design-system 
       {
         name: "executive",
         path: "/executive?range=6h&view=exec",
-        heading: "Engineer overview",
+        heading: "Executive overview",
         prepare: async (target: Page) => {
           await expect(target.getByRole("table", { name: "WAN interface utilization" })).toBeVisible();
         },
@@ -630,7 +630,7 @@ test.describe("QA hardening: reduced motion, keyboard, landmarks, design-system 
     }
   });
 
-  test("keyboard-only sidebar navigation moves from Traffic to Executive overview", async ({ page }) => {
+  test("keyboard-only sidebar navigation moves from Traffic to Overview", async ({ page }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 1440, height: 960 });
     await setSession(page);
@@ -645,7 +645,7 @@ test.describe("QA hardening: reduced motion, keyboard, landmarks, design-system 
     for (let index = 0; index < 60; index += 1) {
       await page.keyboard.press("Tab");
       const info = await focusedInfo(page);
-      if (info.tag === "A" && /executive overview/i.test(info.name)) {
+      if (info.tag === "A" && /^Overview$/.test(info.name)) {
         reached = true;
         break;
       }

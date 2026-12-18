@@ -423,7 +423,7 @@ test.describe("login flow and accessibility", () => {
 
     await expect(page).toHaveURL(/\/executive\?view=exec/);
     await expect(
-      page.getByRole("heading", { level: 1, name: "Engineer overview" }),
+      page.getByRole("heading", { level: 1, name: "Executive overview" }),
     ).toBeVisible();
     await expect(page.getByText("10.00 GB")).toBeVisible();
     await expectNoHorizontalOverflow(page);
@@ -638,35 +638,60 @@ test.describe("overview data states, chart alternatives and personas", () => {
     ).toBeVisible();
   });
 
-  test("role determines executive and engineer overview without any view switcher", async ({ page, context }) => {
+  test("desktop View switcher switches executive and engineer views for admin while executive stays locked", async ({ page, context }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await setAuthedSession(page, "token-executive");
+    await setAuthedSession(page, "token-admin");
     await mockApi(page);
-    await page.goto("/executive?view=eng&range=6h");
+    await page.goto("/executive?view=exec&range=6h");
 
     await expect(
       page.getByRole("heading", { level: 1, name: "Executive overview" }),
     ).toBeVisible();
-    await expect(page.getByText("10.00 GB")).toBeVisible();
+    const viewGroup = page.getByRole("group", { name: "View" });
+    await expect(viewGroup).toBeVisible();
+    await expect(viewGroup.getByRole("button", { name: "Executive", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(viewGroup.getByRole("button", { name: "Engineer", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     await expect(page.getByRole("region", { name: "Forensic shortcuts" })).toHaveCount(0);
-    await expect(page.getByRole("group", { name: "View" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Engineer", exact: true })).toHaveCount(0);
+    await expect(
+      page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Overview", exact: true }),
+    ).toHaveAttribute("href", "/executive");
 
-    const engineerPage = await context.newPage();
-    await engineerPage.setViewportSize({ width: 1440, height: 900 });
-    await setAuthedSession(engineerPage, "token-admin");
-    await mockApi(engineerPage);
-    await engineerPage.goto("/executive?view=exec&range=6h");
+    await viewGroup.getByRole("button", { name: "Engineer", exact: true }).click();
+    await expect(page).toHaveURL(/view=eng/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Engineer overview" }),
+    ).toBeVisible();
+    await expect(page.getByText("10.00 GB")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Forensic shortcuts" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copy source IP" }).first()).toBeVisible();
+
+    await viewGroup.getByRole("button", { name: "Executive", exact: true }).click();
+    await expect(page).toHaveURL(/view=exec/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Executive overview" }),
+    ).toBeVisible();
+    await expect(page.getByRole("region", { name: "Forensic shortcuts" })).toHaveCount(0);
+
+    const executivePage = await context.newPage();
+    await executivePage.setViewportSize({ width: 1440, height: 900 });
+    await setAuthedSession(executivePage, "token-executive");
+    await mockApi(executivePage);
+    await executivePage.goto("/executive?view=eng&range=6h");
 
     await expect(
-      engineerPage.getByRole("heading", { level: 1, name: "Engineer overview" }),
+      executivePage.getByRole("heading", { level: 1, name: "Executive overview" }),
     ).toBeVisible();
-    await expect(engineerPage.getByText("10.00 GB")).toBeVisible();
-    await expect(engineerPage.getByRole("region", { name: "Forensic shortcuts" })).toBeVisible();
-    await expect(engineerPage.getByRole("button", { name: "Copy source IP" }).first()).toBeVisible();
-    await expect(engineerPage.getByRole("group", { name: "View" })).toHaveCount(0);
-    await expect(engineerPage.getByRole("button", { name: "Executive", exact: true })).toHaveCount(0);
-    await engineerPage.close();
+    await expect(executivePage.getByText("10.00 GB")).toBeVisible();
+    await expect(executivePage.getByRole("region", { name: "Forensic shortcuts" })).toHaveCount(0);
+    await expect(executivePage.getByRole("group", { name: "View" })).toHaveCount(0);
+    await expect(executivePage.getByRole("button", { name: "Engineer", exact: true })).toHaveCount(0);
+    await executivePage.close();
   });
 
   test("charts expose accessible View as table alternatives", async ({ page }) => {

@@ -3,6 +3,11 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import type { GlobalFilters } from "@/hooks/useGlobalFilters";
 import type { BandwidthRow } from "@/lib/api/moduleTypes";
 import { formatBytes, formatNumber } from "@/lib/format";
+import {
+  aggregateBandwidthRows,
+  buildBandwidthChartOption,
+  formatBandwidthBucketLabel,
+} from "@/lib/charts/bandwidth";
 import { Button } from "@/components/ui/button";
 import { ChartCard, type ChartTableData } from "@/components/primitives/ChartCard";
 import { ChartContainer } from "@/components/primitives/ChartContainer";
@@ -18,45 +23,19 @@ interface BandwidthPanelProps {
   query: UseQueryResult<BandwidthRow[]>;
 }
 
-function formatClock(value: number): string {
-  return new Date(value).toLocaleTimeString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function formatBucket(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
-}
-
 function buildBandwidthTable(rows: BandwidthRow[], groupBy: BandwidthGroupBy): ChartTableData {
-  const sorted = [...rows].sort(
-    (left, right) =>
-      left.bucket.localeCompare(right.bucket) ||
-      (left.vwlname ?? "").localeCompare(right.vwlname ?? "") ||
-      left.devid.localeCompare(right.devid) ||
-      left.vd.localeCompare(right.vd),
-  );
+  const aggregated = aggregateBandwidthRows(rows, groupBy);
   return {
     columns: [
       { key: "time", label: "Time" },
       ...(groupBy === "vwlname" ? [{ key: "vwlname", label: "SD-WAN rule" }] : []),
-      { key: "device", label: "Device / VDOM" },
       { key: "sent", label: "Sent", align: "right" },
       { key: "received", label: "Received", align: "right" },
       { key: "volume", label: "Volume", align: "right" },
     ],
-    rows: sorted.map((row) => ({
-      time: formatBucket(row.bucket),
+    rows: aggregated.map((row) => ({
+      time: formatBandwidthBucketLabel(row.bucket),
       ...(groupBy === "vwlname" ? { vwlname: row.vwlname || "—" } : {}),
-      device: `${row.devid} / ${row.vd}`,
       sent: formatBytes(row.sent_bytes),
       received: formatBytes(row.rcvd_bytes),
       volume: formatBytes(row.sent_bytes + row.rcvd_bytes),
@@ -64,48 +43,14 @@ function buildBandwidthTable(rows: BandwidthRow[], groupBy: BandwidthGroupBy): C
   };
 }
 
-function BandwidthTrendChart({ rows }: { rows: BandwidthRow[] }) {
-  const option = useMemo(() => {
-    const sorted = [...rows].sort((left, right) => left.bucket.localeCompare(right.bucket));
-    return {
-      tooltip: { trigger: "axis" },
-      legend: { data: ["Sent", "Received", "Total"] },
-      grid: { left: 56, right: 16, top: 36, bottom: 26 },
-      xAxis: {
-        type: "time",
-        axisLabel: { formatter: (value: number) => formatClock(value) },
-      },
-      yAxis: {
-        type: "value",
-        axisLabel: { formatter: (value: number) => formatBytes(value) },
-      },
-      series: [
-        {
-          name: "Sent",
-          type: "line",
-          smooth: true,
-          areaStyle: { opacity: 0.2 },
-          data: sorted.map((row) => [new Date(row.bucket).getTime(), row.sent_bytes]),
-        },
-        {
-          name: "Received",
-          type: "line",
-          smooth: true,
-          areaStyle: { opacity: 0.1 },
-          data: sorted.map((row) => [new Date(row.bucket).getTime(), row.rcvd_bytes]),
-        },
-        {
-          name: "Total",
-          type: "line",
-          smooth: true,
-          data: sorted.map((row) => [
-            new Date(row.bucket).getTime(),
-            row.sent_bytes + row.rcvd_bytes,
-          ]),
-        },
-      ],
-    } as Record<string, unknown>;
-  }, [rows]);
+function BandwidthTrendChart({
+  rows,
+  groupBy,
+}: {
+  rows: BandwidthRow[];
+  groupBy: BandwidthGroupBy;
+}) {
+  const option = useMemo(() => buildBandwidthChartOption(rows, groupBy), [rows, groupBy]);
 
   return (
     <ChartContainer
@@ -178,11 +123,11 @@ export function BandwidthPanel({
         }
       >
         <div className="space-y-3">
-          <BandwidthTrendChart rows={query.data ?? []} />
+          <BandwidthTrendChart rows={query.data ?? []} groupBy={groupBy} />
           {groupBy === "vwlname" && (query.data?.length ?? 0) > 0 ? (
             <p className="text-xs text-muted-foreground text-pretty">
-              Rows are grouped by SD-WAN rule (vwlname); {formatNumber(query.data?.length ?? 0)}{" "}
-              grouped rows can include multiple devices per time bucket.
+              Rows are grouped by SD-WAN rule (vwlname) and time bucket; multiple devices per
+              bucket are summed, giving {formatNumber(query.data?.length ?? 0)} input rows.
             </p>
           ) : null}
         </div>

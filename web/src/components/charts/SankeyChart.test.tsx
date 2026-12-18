@@ -134,10 +134,19 @@ describe("SankeyChart", () => {
 
     await waitFor(() => expect(chartMocks.chart.setOption).toHaveBeenCalled());
     const option = chartMocks.chart.setOption.mock.calls[0]?.[0] as {
-      series: Array<{ links: unknown[]; data: unknown[] }>;
+      series: Array<{
+        links: unknown[];
+        data: unknown[];
+        left: number;
+        right: number;
+        label: { textBorderWidth: number; textShadowBlur: number };
+      }>;
     };
     expect(option.series[0]?.links).toHaveLength(3);
     expect(option.series[0]?.data.length).toBeGreaterThan(0);
+    expect(option.series[0]?.label).toMatchObject({ textBorderWidth: 0, textShadowBlur: 0 });
+    expect(option.series[0]?.left).toBeGreaterThanOrEqual(0);
+    expect(option.series[0]?.right).toBeGreaterThan(0);
     expect(screen.getByRole("img", { name: /sankey diagram/i })).toBeInTheDocument();
   });
 });
