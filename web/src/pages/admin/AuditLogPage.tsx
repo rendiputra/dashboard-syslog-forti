@@ -1,18 +1,25 @@
 import { useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useAuditLog } from "@/lib/api/moduleQueries";
-import { ApiError } from "@/lib/api/client";
+import type { AuditLogRow } from "@/lib/api/moduleTypes";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { ChartCard } from "@/components/primitives/ChartCard";
-import { CopyableMono } from "@/components/primitives/CopyableMono";
-import { DataTableShell } from "@/components/primitives/DataTableShell";
+import { DataTable, type DataTableColumn } from "@/components/primitives/DataTable";
+import { InfoTooltip } from "@/components/primitives/InfoTooltip";
+import { MonoText } from "@/components/primitives/MonoText";
+import { PageHeader } from "@/components/primitives/PageHeader";
 
-const PAGE_LIMIT = 100;
+const INITIAL_LIMIT = 100;
+const MAX_LIMIT = 500;
 
+/** Formats audit details safely for empty/null primitives and arbitrary JSON. */
 export function formatDetails(details: unknown): string {
   if (details === undefined || details === null) return "{}";
   if (typeof details === "string") return details;
+  if (typeof details !== "object") return String(details);
   try {
     return JSON.stringify(details, null, 2);
   } catch {
@@ -20,102 +27,227 @@ export function formatDetails(details: unknown): string {
   }
 }
 
+function nextLimit(current: number): number {
+  return Math.min(MAX_LIMIT, current * 2);
+}
+
+function AuditDetailsView({ row }: { row: AuditLogRow }) {
+  const detailsText = formatDetails(row.details);
+  const trimmed = detailsText.trim();
+  const isEmpty =
+    trimmed === "" ||
+    trimmed === "{}" ||
+    trimmed === "null" ||
+    trimmed === "[]";
+
+  return (
+    <div className="min-w-0 space-y-3">
+      <dl className="grid gap-3 sm:grid-cols-2">
+        <div className="min-w-0 space-y-1">
+          <dt className="text-xs font-medium text-muted-foreground">Action</dt>
+          <dd className="min-w-0">
+            <MonoText value={row.action || "—"} label="audit action" copyable={Boolean(row.action)} />
+          </dd>
+        </div>
+        <div className="min-w-0 space-y-1">
+          <dt className="text-xs font-medium text-muted-foreground">Target</dt>
+          <dd className="flex min-w-0 flex-wrap items-center gap-1 text-sm text-foreground">
+            <span>{row.target_type || "—"}</span>
+            {row.target_id ? (
+              <MonoText value={row.target_id} label="target ID" copyable />
+            ) : null}
+          </dd>
+        </div>
+        <div className="min-w-0 space-y-1">
+          <dt className="text-xs font-medium text-muted-foreground">Client IP</dt>
+          <dd className="min-w-0">
+            <MonoText
+              value={row.ip || "—"}
+              label="client IP"
+              copyable={Boolean(row.ip)}
+            />
+          </dd>
+        </div>
+        <div className="min-w-0 space-y-1">
+          <dt className="text-xs font-medium text-muted-foreground">Recorded at</dt>
+          <dd className="text-sm tabular-nums text-foreground">
+            {formatDateTime(row.created_at)}
+          </dd>
+        </div>
+      </dl>
+      <div className="space-y-1.5">
+        <p className="text-xs font-medium text-muted-foreground">Details (JSON)</p>
+        {isEmpty ? (
+          <p className="text-xs text-muted-foreground">
+            No additional details were recorded for this action.
+          </p>
+        ) : null}
+        <MonoText
+          value={trimmed === "" ? "{}" : detailsText}
+          label="audit details JSON"
+          copyable
+          className="block whitespace-pre-wrap break-all"
+        />
+      </div>
+    </div>
+  );
+}
+
 export function AuditLogPage() {
-  const [limit, setLimit] = useState(PAGE_LIMIT);
-  const [expanded, setExpanded] = useState<number | null>(null);
+  const isMobile = useMediaQuery("(max-width: 639px)");
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
+
+  const [limit, setLimit] = useState(INITIAL_LIMIT);
+  const [selectedRow, setSelectedRow] = useState<AuditLogRow | null>(null);
   const query = useAuditLog(limit, true);
   const rows = query.data ?? [];
 
+  const columns: DataTableColumn<AuditLogRow>[] = [
+    {
+      key: "time",
+      header: "Time / actor",
+      sortValue: (row) => row.created_at ?? "",
+      cell: (row) => (
+        <div className="min-w-36">
+          <span className="block text-xs tabular-nums text-foreground">
+            {formatDateTime(row.created_at)}
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            {row.user_id ? `User #${row.user_id}` : "System"}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: "action",
+      header: "Action",
+      sortValue: (row) => row.action,
+      cell: (row) => (
+        <div className="min-w-40">
+          <MonoText value={row.action || "—"} label="audit action" copyable={Boolean(row.action)} />
+        </div>
+      ),
+    },
+    {
+      key: "target",
+      header: "Target",
+      sortValue: (row) => `${row.target_type ?? ""}/${row.target_id ?? ""}`,
+      cell: (row) => (
+        <div className="min-w-28 text-xs">
+          <span className="block text-foreground">{row.target_type || "—"}</span>
+          {row.target_id ? (
+            <span className="mt-0.5 block">
+              <MonoText value={row.target_id} label="target ID" copyable />
+            </span>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: "ip",
+      header: "Client IP",
+      sortValue: (row) => row.ip ?? "",
+      cell: (row) => (
+        <MonoText value={row.ip || "—"} label="client IP" copyable={Boolean(row.ip)} />
+      ),
+    },
+  ];
+
+  if (!isDesktop) {
+    columns.push({
+      key: "details",
+      header: "Details",
+      align: "right",
+      cell: (row) => (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label={`Show details for ${row.action}`}
+          onClick={() => setSelectedRow(row)}
+        >
+          Details
+        </Button>
+      ),
+    });
+  }
+
+  const canLoadMore = rows.length >= limit && limit < MAX_LIMIT;
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-balance">Log Audit Aplikasi</h1>
-        <p className="mt-1 max-w-3xl text-sm text-muted-foreground text-pretty">
-          Jejak aksi mutasi beserta aktor, target, dan IP klien. Backend membatasi limit maksimal 500; kontrol Berikutnya
-          menggandakan batas pengambilan karena endpoint tidak mengirim total.
-        </p>
-      </div>
+      <PageHeader
+        title="Application audit log"
+        subtitle="Audit trail of mutation actions with actor, target, and client IP. Details are sanitized by the backend and never contain passwords or hashes."
+        metadata={
+          <InfoTooltip
+            label="About audit log pagination"
+            content="The audit log endpoint returns at most 500 rows and does not return a total count. Load more increases the request limit from 100 to 200, 400, then 500; the button stays disabled when fewer rows than the current limit are returned."
+          />
+        }
+      />
 
       <ChartCard
-        title="Aksi Mutasi Terbaru"
-        description="Detail JSON dapat dibuka per baris. Tidak ada kata sandi/hash pada details."
-        isLoading={query.isPending}
-        isError={query.isError}
-        errorMessage={query.error instanceof ApiError ? query.error.hint : query.isError ? "Gagal memuat audit log." : undefined}
-        isEmpty={!query.isPending && rows.length === 0}
-        emptyMessage="Belum ada aksi mutasi yang tercatat."
-        onRetry={() => void query.refetch()}
+        title="Recent mutation actions"
+        description="Open a row to inspect the sanitized JSON details. The request limit starts at 100 rows and is capped at 500."
       >
-        <div className="space-y-3">
-          <DataTableShell isEmpty={rows.length === 0}>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-left text-muted-foreground">
-                  <th scope="col" className="px-2 py-2 font-medium"><span className="sr-only">Detail</span></th>
-                  <th scope="col" className="px-3 py-2 font-medium">Waktu / Aktor</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Aksi</th>
-                  <th scope="col" className="px-3 py-2 font-medium">Target</th>
-                  <th scope="col" className="px-3 py-2 font-medium">IP Klien</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r, i) => (
-                  <tr key={`${r.id ?? i}-${r.created_at ?? ""}`} className="border-b align-top last:border-0">
-                    <td className="px-2 py-2">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7"
-                        onClick={() => setExpanded(expanded === i ? null : i)}
-                        aria-expanded={expanded === i}
-                        aria-label={expanded === i ? "Tutup detail audit" : "Buka detail audit"}
-                      >
-                        {expanded === i ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
-                      </Button>
-                    </td>
-                    <td className="px-3 py-2 text-xs tabular-nums">
-                      {formatDateTime(r.created_at)}
-                      <span className="block text-muted-foreground">user #{r.user_id ?? "—"}</span>
-                    </td>
-                    <td className="px-3 py-2 font-mono text-xs break-all" translate="no">{r.action}</td>
-                    <td className="px-3 py-2 text-xs">
-                      {r.target_type || "—"}
-                      {r.target_id ? <span className="block text-muted-foreground"><CopyableMono value={r.target_id} /></span> : null}
-                    </td>
-                    <td className="px-3 py-2 text-xs"><CopyableMono value={r.ip || "—"} label="IP klien" /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </DataTableShell>
+        <div className="space-y-4">
+          <DataTable
+            columns={columns}
+            rows={rows}
+            rowKey={(row) => `${row.id ?? row.created_at ?? "row"}-${row.action}`}
+            caption="Audit log of application mutation actions"
+            ariaLabel="Audit log"
+            isLoading={query.isPending}
+            isError={query.isError}
+            error={query.error}
+            onRetry={() => void query.refetch()}
+            emptyDescription="No mutation actions have been recorded yet."
+            emptyActionLabel="Refresh data"
+            onEmptyAction={() => void query.refetch()}
+            renderExpanded={isDesktop ? (row) => <AuditDetailsView row={row} /> : undefined}
+          />
 
-          {expanded !== null && rows[expanded] ? (
-            <div className="rounded-lg border bg-muted/40 p-3">
-              <p className="mb-1 text-xs font-medium text-muted-foreground">Details (JSON)</p>
-              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all font-mono text-xs" translate="no">
-                {formatDetails(rows[expanded].details)}
-              </pre>
+          {!query.isPending && !query.isError ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs tabular-nums text-muted-foreground" aria-live="polite">
+                Showing {formatNumber(rows.length)} returned row
+                {rows.length === 1 ? "" : "s"} · request limit {formatNumber(limit)} of{" "}
+                {formatNumber(MAX_LIMIT)}
+                {!canLoadMore && rows.length > 0 ? " · no more rows to load" : ""}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!canLoadMore}
+                onClick={() => setLimit((current) => nextLimit(current))}
+                aria-label="Load more audit rows"
+              >
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                Load more
+              </Button>
             </div>
           ) : null}
-
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground tabular-nums" aria-live="polite">
-              Menampilkan {formatNumber(rows.length)} dari batas {formatNumber(limit)} baris
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={rows.length < limit || limit >= 500}
-              onClick={() => setLimit((v) => Math.min(500, v * 2))}
-              aria-label="Muat lebih banyak audit"
-            >
-              Muat lebih banyak
-            </Button>
-          </div>
         </div>
       </ChartCard>
+
+      {selectedRow && !isDesktop ? (
+        <Sheet
+          open={selectedRow !== null}
+          onOpenChange={(open) => {
+            if (!open) setSelectedRow(null);
+          }}
+        >
+          <SheetContent
+            side={isMobile ? "bottom" : "right"}
+            title="Audit log details"
+            description="Sanitized JSON details for the selected mutation action."
+          >
+            <AuditDetailsView row={selectedRow} />
+          </SheetContent>
+        </Sheet>
+      ) : null}
     </div>
   );
 }

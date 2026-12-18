@@ -1,15 +1,28 @@
-import type { ExecutiveOverview, Site } from "@/lib/api/types";
+import type { AlertRule, ExecutiveOverview, HAGroup, InterfaceCapacity, Site } from "@/lib/api/types";
 import type {
+  AppUser,
+  AttackMapRow,
+  AuditLogRow,
   BandwidthRow,
+  ClockSkewRow,
   ConfigAuditRow,
   DestinationRow,
   EndpointTraceRow,
+  HealthPoint,
   MergedDeviceRow,
   PolicyRow,
   RawLogRow,
   SankeyData,
+  SdwanPoint,
   ServiceRow,
   TalkerRow,
+  UtmCountryRow,
+  UtmEventRow,
+  UtmSummaryRow,
+  UtmTopDhostRow,
+  VpnBruteForceRow,
+  VpnEventRow,
+  VpnSummaryRow,
 } from "@/lib/api/moduleTypes";
 
 const GIB = 1024 ** 3;
@@ -612,6 +625,430 @@ export function configAuditFixture(): ConfigAuditRow[] {
       changes: [],
       cli_command: "",
       msg: "System event",
+    },
+  ];
+}
+
+/* ---- Phase 6: Security, VPN, SD-WAN, System, Admin ---- */
+
+export function utmSummaryFixture(): UtmSummaryRow[] {
+  return [
+    { subtype: "ips", severity: "critical", count: 4 },
+    { subtype: "ips", severity: "high", count: 9 },
+    { subtype: "webfilter", severity: "high", count: 6 },
+    { subtype: "dns", severity: "medium", count: 11 },
+    { subtype: "app-ctrl", severity: "low", count: 5 },
+    { subtype: "dos", severity: "info", count: 2 },
+  ];
+}
+
+export function utmTopDhostFixture(): UtmTopDhostRow[] {
+  return [
+    { dhost: "malware.example", category: "Malware", severity: "critical", count: 42 },
+    { dhost: "phishing.example", category: "Phishing", severity: "high", count: 17 },
+    { dhost: "ads.example", category: "Advertising", severity: "low", count: 8 },
+  ];
+}
+
+export function utmCountriesFixture(): UtmCountryRow[] {
+  return [
+    { country_name: "Indonesia", iso2: "ID", iso3: "IDN", handled: true, count: 30 },
+    { country_name: "United States", iso2: "US", iso3: "USA", handled: true, count: 8 },
+    { country_name: "Singapore", iso2: "SG", iso3: "SGP", handled: true, count: 4 },
+    { country_name: "Reserved", iso2: null, iso3: null, handled: false, count: 3 },
+  ];
+}
+
+export function utmAttackMapFixture(withCities = true): AttackMapRow[] {
+  return [
+    {
+      srcip: "203.0.113.20",
+      count: 12,
+      city: withCities
+        ? { ip: "203.0.113.20", city: "Amsterdam", country: "Netherlands", iso2: "NL", lat: 52.37, lon: 4.9 }
+        : null,
+    },
+    {
+      srcip: "198.51.100.30",
+      count: 5,
+      city: withCities
+        ? { ip: "198.51.100.30", city: "Singapore", country: "Singapore", iso2: "SG", lat: 1.35, lon: 103.82 }
+        : null,
+    },
+    { srcip: "10.10.1.9", count: 2, city: null },
+  ];
+}
+
+export function utmEventsFixture(): UtmEventRow[] {
+  return [
+    {
+      ts: "2026-12-18T08:00:00.000Z",
+      devid: "FGT-01",
+      vd: "root",
+      subtype: "ips",
+      severity: "critical",
+      action: "blocked",
+      srcip: "203.0.113.20",
+      dstip: "10.10.20.15",
+      dstport: 443,
+      user: "alice",
+      srccountry: "Netherlands",
+      dstcountry: "Indonesia",
+      policyid: 101,
+      attack_name: "Apache Log4j RCE",
+      cve: "CVE-2021-44228",
+      category: "Malware",
+      dhost: "malware.example",
+      url: "https://malware.example/exploit",
+      filename: "",
+      direction: "incoming",
+      sessionid: 9001,
+      msg: "IPS signature matched",
+    },
+    {
+      ts: "2026-12-18T08:05:00.000Z",
+      devid: "FGT-01",
+      vd: "root",
+      subtype: "webfilter",
+      severity: "high",
+      action: "blocked",
+      srcip: "198.51.100.30",
+      dstip: "10.10.20.16",
+      dstport: 80,
+      user: "bob",
+      srccountry: "Singapore",
+      dstcountry: "Indonesia",
+      policyid: 101,
+      attack_name: "",
+      cve: "",
+      category: "Phishing",
+      dhost: "phishing.example",
+      url: "http://phishing.example/login",
+      filename: "",
+      direction: "outgoing",
+      sessionid: 9002,
+      msg: "Web filter blocked category",
+    },
+  ];
+}
+
+export function vpnSummaryFixture(): VpnSummaryRow[] {
+  return [
+    { subtype: "vpn", action: "tunnel-up", count: 12 },
+    { subtype: "vpn", action: "tunnel-down", count: 3 },
+    { subtype: "user", action: "login-success", count: 20 },
+    { subtype: "user", action: "ssl-login-fail", count: 7 },
+  ];
+}
+
+export function vpnBruteForceFixture(): VpnBruteForceRow[] {
+  return [
+    {
+      remip: "203.0.113.20",
+      user: "bob",
+      remcountry: "Netherlands",
+      iso2: "NL",
+      fails: 12,
+      city: { ip: "203.0.113.20", city: "Amsterdam", country: "Netherlands", iso2: "NL", lat: 52.37, lon: 4.9 },
+    },
+    {
+      remip: "198.51.100.30",
+      user: "",
+      remcountry: "Singapore",
+      iso2: "SG",
+      fails: 4,
+      city: null,
+    },
+    {
+      remip: "192.0.2.44",
+      user: "alice",
+      remcountry: "Reserved",
+      iso2: null,
+      fails: 1,
+      city: null,
+    },
+  ];
+}
+
+export function vpnEventsFixture(): VpnEventRow[] {
+  return [
+    {
+      ts: "2026-12-18T08:01:00.000Z",
+      devid: "FGT-01",
+      vd: "root",
+      subtype: "vpn",
+      action: "ssl-login-fail",
+      tunneltype: "ssl",
+      tunnelname: "SSL-VPN",
+      user: "bob",
+      user_group: "remoteusers",
+      remip: "203.0.113.20",
+      remcountry: "Netherlands",
+      tunnelip: "10.20.0.5",
+      duration: 0,
+      sentbyte: 0,
+      rcvdbyte: 0,
+      reason: "ssl-login-fail",
+      msg: "SSL VPN login failed",
+    },
+    {
+      ts: "2026-12-18T08:10:00.000Z",
+      devid: "FGT-02",
+      vd: "root",
+      subtype: "vpn",
+      action: "tunnel-up",
+      tunneltype: "ipsec",
+      tunnelname: "HQ-DC",
+      user: "carol",
+      user_group: "ipsec-users",
+      remip: "198.51.100.40",
+      remcountry: "Singapore",
+      tunnelip: "10.30.0.2",
+      duration: 120,
+      sentbyte: 4096,
+      rcvdbyte: 8192,
+      reason: "tunnel established",
+      msg: "IPsec tunnel established",
+    },
+  ];
+}
+
+export function sdwanSeriesFixture(): SdwanPoint[] {
+  return [
+    {
+      ts: "2026-12-18T08:00:00.000Z",
+      devid: "FGT-01",
+      vd: "root",
+      healthcheck: "INET-HQ",
+      interface: "wan1",
+      eventtype: "probe",
+      status: "up",
+      latency_ms: 18,
+      jitter_ms: 2,
+      packetloss_pc: 0,
+    },
+    {
+      ts: "2026-12-18T08:05:00.000Z",
+      devid: "FGT-01",
+      vd: "root",
+      healthcheck: "INET-HQ",
+      interface: "wan1",
+      eventtype: "probe",
+      status: "down",
+      latency_ms: 120,
+      jitter_ms: 30,
+      packetloss_pc: 5,
+    },
+    {
+      ts: "2026-12-18T08:10:00.000Z",
+      devid: "FGT-01",
+      vd: "root",
+      healthcheck: "INET-HQ",
+      interface: "wan1",
+      eventtype: "probe",
+      status: "up",
+      latency_ms: 20,
+      jitter_ms: 3,
+      packetloss_pc: 0,
+    },
+    {
+      ts: "2026-12-18T08:00:00.000Z",
+      devid: "FGT-02",
+      vd: "root",
+      healthcheck: "MPLS-DC",
+      interface: "wan2",
+      eventtype: "probe",
+      status: "up",
+      latency_ms: 25,
+      jitter_ms: 4,
+      packetloss_pc: 0,
+    },
+    {
+      ts: "2026-12-18T08:10:00.000Z",
+      devid: "FGT-02",
+      vd: "root",
+      healthcheck: "MPLS-DC",
+      interface: "wan2",
+      eventtype: "failover",
+      status: "down",
+      latency_ms: 80,
+      jitter_ms: 20,
+      packetloss_pc: 2,
+    },
+  ];
+}
+
+export function healthFixture(overrides: Partial<HealthPoint> = {}): HealthPoint[] {
+  return [
+    {
+      ts: "2026-12-18T07:50:00.000Z",
+      devid: "FGT-01",
+      devname: "FGT-JKT-01",
+      vd: "root",
+      cpu_pct: 48,
+      mem_pct: 60,
+      disk_pct: 42,
+      total_sessions: 900,
+      setup_rate_cps: 60,
+      conserve_mode: 0,
+      ...overrides,
+    },
+    {
+      ts: "2026-12-18T08:00:00.000Z",
+      devid: "FGT-01",
+      devname: "FGT-JKT-01",
+      vd: "root",
+      cpu_pct: 62,
+      mem_pct: 70,
+      disk_pct: 44,
+      total_sessions: 1200,
+      setup_rate_cps: 84,
+      conserve_mode: 0,
+      ...overrides,
+    },
+    {
+      ts: "2026-12-18T08:00:00.000Z",
+      devid: "FGT-02",
+      devname: "FGT-SBY-01",
+      vd: "root",
+      cpu_pct: 38,
+      mem_pct: 52,
+      disk_pct: 30,
+      total_sessions: 400,
+      setup_rate_cps: 25,
+      conserve_mode: 0,
+      ...overrides,
+    },
+  ];
+}
+
+export function clockSkewFixture(): ClockSkewRow[] {
+  return [
+    { devid: "FGT-01", p95_abs_skew_sec: 1.2, max_abs_skew_sec: 2.5, avg_signed_skew_sec: -0.4, samples: 120 },
+    { devid: "FGT-02", p95_abs_skew_sec: 8.4, max_abs_skew_sec: 12.1, avg_signed_skew_sec: 3.2, samples: 90 },
+  ];
+}
+
+export function alertRulesFixture(): AlertRule[] {
+  return [
+    {
+      id: 1,
+      name: "UTM high spike",
+      module: "security",
+      condition: { threshold: 10, severity: "high" },
+      severity: "warning",
+      is_enabled: true,
+      created_by: 1,
+      created_at: "2026-12-17T08:00:00.000Z",
+      updated_at: "2026-12-17T08:00:00.000Z",
+    },
+    {
+      id: 2,
+      name: "VPN brute force",
+      module: "vpn",
+      condition: { fails: 5 },
+      severity: "critical",
+      is_enabled: false,
+      created_by: 1,
+      created_at: "2026-12-17T09:00:00.000Z",
+      updated_at: "2026-12-17T09:00:00.000Z",
+    },
+  ];
+}
+
+export function haGroupsFixture(): HAGroup[] {
+  return [
+    { id: 1, site_id: 1, name: "HQ-HA", created_at: "", updated_at: "" },
+    { id: 2, site_id: 2, name: "DC-HA", created_at: "", updated_at: "" },
+  ];
+}
+
+export function interfacesFixture(): InterfaceCapacity[] {
+  return [
+    {
+      devid: "FGT-01",
+      vd: "root",
+      interface_name: "wan1",
+      vwlname: "INET-HQ",
+      capacity_mbps: 1000,
+      display_label: "Jakarta HQ — Primary ISP",
+      is_wan: true,
+    },
+    {
+      devid: "FGT-01",
+      vd: "root",
+      interface_name: "port1",
+      vwlname: null,
+      capacity_mbps: 1000,
+      display_label: "LAN core",
+      is_wan: false,
+    },
+  ];
+}
+
+export function adminUsersFixture(): AppUser[] {
+  return [
+    {
+      id: 1,
+      username: "admin",
+      role: "admin",
+      display_name: "Platform Admin",
+      is_active: true,
+      created_at: "2026-12-01T08:00:00.000Z",
+      updated_at: "2026-12-01T08:00:00.000Z",
+    },
+    {
+      id: 2,
+      username: "engineer",
+      role: "network_engineer",
+      display_name: "Network Engineer",
+      is_active: true,
+      created_at: "2026-12-02T08:00:00.000Z",
+      updated_at: "2026-12-02T08:00:00.000Z",
+    },
+    {
+      id: 3,
+      username: "executive",
+      role: "executive",
+      display_name: "Board Executive",
+      is_active: false,
+      created_at: "2026-12-03T08:00:00.000Z",
+      updated_at: "2026-12-03T08:00:00.000Z",
+    },
+  ];
+}
+
+export function auditLogFixture(): AuditLogRow[] {
+  return [
+    {
+      id: 1,
+      user_id: 1,
+      action: "alert_rule.create",
+      target_type: "alert_rule",
+      target_id: "1",
+      details: { name: "UTM high spike", module: "security" },
+      ip: "10.10.1.50",
+      created_at: "2026-12-18T08:00:00.000Z",
+    },
+    {
+      id: 2,
+      user_id: 2,
+      action: "metadata.site.update",
+      target_type: "site",
+      target_id: "1",
+      details: null as unknown as Record<string, unknown>,
+      ip: "10.10.1.60",
+      created_at: "2026-12-18T08:05:00.000Z",
+    },
+    {
+      id: 3,
+      user_id: 3,
+      action: "user.deactivate",
+      target_type: "user",
+      target_id: "3",
+      details: "legacy detail text" as unknown as Record<string, unknown>,
+      ip: "10.10.1.70",
+      created_at: "2026-12-18T08:10:00.000Z",
     },
   ];
 }

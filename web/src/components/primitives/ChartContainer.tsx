@@ -30,7 +30,12 @@ export function ChartContainer({
 }: ChartContainerProps) {
   const ref = useRef<HTMLDivElement>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
+  const optionRef = useRef(option);
   const { theme } = useTheme();
+
+  useEffect(() => {
+    optionRef.current = option;
+  }, [option]);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,7 +51,7 @@ export function ChartContainer({
       const themeMode = theme === "noc-dark" ? "dark" : "light";
       chart = echarts.init(ref.current, buildEChartsTheme(themeMode), { renderer: "canvas" });
       chartRef.current = chart;
-      chart.setOption(option);
+      chart.setOption(optionRef.current);
       ro = new ResizeObserver(() => chart?.resize());
       ro.observe(ref.current);
     })();
@@ -57,8 +62,6 @@ export function ChartContainer({
       chart?.dispose();
       if (chartRef.current === chart) chartRef.current = null;
     };
-    // Option updates are handled by the effect below; chart re-init is theme/kind driven.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [theme, kind]);
 
   useEffect(() => {

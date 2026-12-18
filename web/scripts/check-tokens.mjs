@@ -22,14 +22,10 @@ const SRC_ROOT = join(WEB_ROOT, "src");
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".css"]);
 
 /**
- * Phase 0 baseline for untouched Phase 2–6 legacy files ONLY.
- * New Phase 1 files (styles/, lib/charts/) and every file not listed here must
- * remain at zero. Counts are occurrences, not lines. Reduce to zero in Phases 2–6.
+ * No legacy baseline remains: Phase 6 cleared all Phase 0–6 debt across src/.
+ * Both default and --strict modes require zero violations everywhere.
  */
-const LEGACY_BASELINE = {
-  "src/components/charts/WorldChoropleth.tsx": { inlineStyle: 1 },
-  "src/pages/security/SecurityPage.tsx": { palette: 5 },
-};
+const LEGACY_BASELINE = {};
 
 const RULES = ["colors", "arbitrary", "palette", "inlineStyle", "clickable"];
 const RULE_LABELS = {

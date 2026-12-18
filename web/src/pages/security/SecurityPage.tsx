@@ -1,32 +1,26 @@
-import { useMemo, useState, type FormEvent } from "react";
-import { Info, Search } from "lucide-react";
+import { useMemo } from "react";
 import { useGlobalFilters } from "@/hooks/useGlobalFilters";
 import { useAuth } from "@/providers/AuthProvider";
-import { ApiError } from "@/lib/api/client";
 import {
   useAttackMap,
+  useExecutiveOverview,
   useUtmCountries,
-  useUtmEvents,
   useUtmSummary,
   useUtmTopDhost,
-  type UtmEventParams,
 } from "@/lib/api/moduleQueries";
-import type { UtmCountryRow } from "@/lib/api/moduleTypes";
-import { formatDateTime, formatNumber } from "@/lib/format";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ChartCard } from "@/components/primitives/ChartCard";
-import { CopyableMono } from "@/components/primitives/CopyableMono";
-import { DataTableShell } from "@/components/primitives/DataTableShell";
+import { formatNumber } from "@/lib/format";
+import { InfoTooltip } from "@/components/primitives/InfoTooltip";
 import { KpiCard } from "@/components/primitives/KpiCard";
-import { PaginationBar } from "@/components/crud/PaginationBar";
-import { WorldChoropleth, type AttackPoint, type ChoroplethDatum } from "@/components/charts/WorldChoropleth";
-
-function errMsg(error: unknown): string {
-  return error instanceof ApiError ? error.hint : "Gagal memuat data. Coba lagi beberapa saat.";
-}
+import { PageHeader } from "@/components/primitives/PageHeader";
+import { SummaryPanel } from "./components/SummaryPanel";
+import { SecurityMapPanel } from "./components/SecurityMapPanel";
+import { TopDhostPanel } from "./components/TopDhostPanel";
+import { UtmEventsPanel } from "./components/UtmEventsPanel";
+import {
+  aggregateCountries,
+  buildAttackPoints,
+  buildSecurityMapTableData,
+} from "./security-utils";
 
 export function SecurityPage() {
   const filters = useGlobalFilters();
@@ -37,278 +31,117 @@ export function SecurityPage() {
   const topDhost = useUtmTopDhost(filters, 10);
   const countries = useUtmCountries(filters);
   const attackMap = useAttackMap(filters, 30);
+  const overview = useExecutiveOverview(filters);
 
-  const [subtype, setSubtype] = useState("");
-  const [severity, setSeverity] = useState("");
-  const [offset, setOffset] = useState(0);
-  const [submitted, setSubmitted] = useState<UtmEventParams | null>(null);
-  const eventParams: UtmEventParams = {
-    ...(submitted ?? {}),
-    limit: 50,
-    offset,
-  };
-  const events = useUtmEvents(filters, eventParams, canEvents && submitted !== null);
-
-  const { choropleth, reservedRows } = useMemo(() => {
-    const map = new Map<string, ChoroplethDatum>();
-    const reserved: UtmCountryRow[] = [];
-    for (const c of countries.data ?? []) {
-      if (c.iso3) {
-        const prev = map.get(c.iso3);
-        map.set(c.iso3, {
-          iso3: c.iso3,
-          name: c.country_name,
-          value: (prev?.value ?? 0) + c.count,
-        });
-      } else {
-        reserved.push(c);
-      }
-    }
-    return { choropleth: [...map.values()], reservedRows: reserved };
-  }, [countries.data]);
-
-  const attackPoints: AttackPoint[] = useMemo(
-    () =>
-      (attackMap.data ?? [])
-        .filter((p) => p.city)
-        .map((p) => ({
-          name: `${p.srcip} — ${p.city?.city ?? ""}, ${p.city?.country ?? ""}`,
-          value: [p.city!.lon, p.city!.lat, p.count] as [number, number, number],
-        })),
+  const { choropleth, reservedRows, reservedTotal } = useMemo(
+    () => aggregateCountries(countries.data ?? []),
+    [countries.data],
+  );
+  const attackPoints = useMemo(
+    () => buildAttackPoints(attackMap.data ?? []),
     [attackMap.data],
   );
+  const geoipAvailable = overview.data?.geoip_city_available === true;
+  const mapTableData = useMemo(
+    () => buildSecurityMapTableData(choropleth, reservedRows, geoipAvailable ? attackPoints : []),
+    [choropleth, reservedRows, attackPoints, geoipAvailable],
+  );
 
-  const totalThreats = (summary.data ?? []).reduce((a, r) => a + r.count, 0);
-  const highCritical = (summary.data ?? [])
-    .filter((r) => r.severity === "high" || r.severity === "critical")
-    .reduce((a, r) => a + r.count, 0);
-
-  function onSearch(e: FormEvent) {
-    e.preventDefault();
-    setOffset(0);
-    setSubmitted({
-      ...(subtype ? { subtype } : {}),
-      ...(severity ? { severity } : {}),
-    });
-  }
-
-  const eventsRows = events.data ?? [];
+  const summaryRows = summary.data ?? [];
+  const totalThreats = summaryRows.reduce((total, row) => total + row.count, 0);
+  const highCritical = summaryRows
+    .filter((row) => row.severity === "high" || row.severity === "critical")
+    .reduce((total, row) => total + row.count, 0);
+  const geoipValue = overview.isPending
+    ? "—"
+    : overview.isError
+      ? "—"
+      : geoipAvailable
+        ? `${formatNumber(attackPoints.length)} city points`
+        : "Unavailable";
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-balance">Keamanan / UTM</h1>
-        <p className="mt-1 max-w-3xl text-sm text-muted-foreground text-pretty">
-          Ancaman per subtype dan severity, asal negara ISO, peta serangan GeoIP, domain terblokir, dan event detail.
-        </p>
-      </div>
+      <PageHeader
+        title="Security & UTM"
+        subtitle="Unified threat events by subtype, severity, source country, blocked domain, and event-level detail for the selected range."
+        metadata={
+          <InfoTooltip
+            label="About UTM severity and map scope"
+            content="UTM severity follows the FortiGate event scale: critical, high, medium, low, and info. Country and attack-map panels aggregate source geography from UTM events."
+          />
+        }
+      />
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <KpiCard title="Total Event UTM" value={formatNumber(totalThreats)} description="Semua subtype pada rentang terpilih" status="neutral" />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
-          title="High / Critical"
+          title="Total UTM events"
+          value={formatNumber(totalThreats)}
+          description="All UTM subtypes and severities in the selected range."
+          status="info"
+          statusLabel="All severities"
+          isLoading={summary.isPending}
+        />
+        <KpiCard
+          title="High & critical threats"
           value={formatNumber(highCritical)}
-          description="Event severity high atau critical"
+          description="Events rated high or critical severity."
           status={highCritical > 0 ? "critical" : "ok"}
-          statusLabel={highCritical > 0 ? "Perlu perhatian" : "Tidak ada"}
+          statusLabel={highCritical > 0 ? "Needs attention" : "None detected"}
+          isLoading={summary.isPending}
         />
         <KpiCard
-          title="Negara Asal Terpantau"
-          value={formatNumber(countries.data?.length ?? 0)}
-          description={`${formatNumber(reservedRows.reduce((a, r) => a + r.count, 0))} event Reserved/tidak diketahui`}
-          status="neutral"
+          title="Countries observed"
+          value={formatNumber(choropleth.length)}
+          description={`${formatNumber(reservedTotal)} events classified as Reserved / Unknown`}
+          status={choropleth.length > 0 ? "info" : "neutral"}
+          statusLabel={choropleth.length > 0 ? "GeoIP mapped" : "No data"}
+          isLoading={countries.isPending}
+        />
+        <KpiCard
+          title="GeoIP city coverage"
+          value={geoipValue}
+          description={
+            geoipAvailable
+              ? "City coordinates are shown for top public attack-source IPs."
+              : "Install the GeoIP City .mmdb database to show city coordinates; the country map still works."
+          }
+          status={overview.isPending || overview.isError ? "neutral" : geoipAvailable ? "ok" : "warning"}
+          statusLabel={
+            overview.isPending || overview.isError
+              ? "Checking"
+              : geoipAvailable
+                ? "City database installed"
+                : "Country map only"
+          }
+          isLoading={overview.isPending}
         />
       </div>
 
-      <ChartCard
-        title="Distribusi per Subtype & Severity"
-        isLoading={summary.isPending}
-        isError={summary.isError}
-        errorMessage={summary.error ? errMsg(summary.error) : undefined}
-        isEmpty={!summary.isPending && (summary.data?.length ?? 0) === 0}
-        onRetry={() => void summary.refetch()}
-      >
-        <DataTableShell isEmpty={(summary.data?.length ?? 0) === 0}>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-muted-foreground">
-                <th scope="col" className="px-3 py-2 font-medium">Subtype</th>
-                <th scope="col" className="px-3 py-2 font-medium">Severity</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Jumlah</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(summary.data ?? []).map((r, i) => (
-                <tr key={`${r.subtype}-${r.severity}-${i}`} className="border-b last:border-0">
-                  <td className="px-3 py-2 font-medium">{r.subtype}</td>
-                  <td className="px-3 py-2">
-                    <Badge variant={r.severity === "critical" || r.severity === "high" ? "destructive" : r.severity === "medium" ? "outline" : "secondary"}>
-                      {r.severity}
-                    </Badge>
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">{formatNumber(r.count)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </DataTableShell>
-      </ChartCard>
+      <SecurityMapPanel
+        filters={filters}
+        countries={countries}
+        attackMap={attackMap}
+        overview={overview}
+        choropleth={choropleth}
+        reservedRows={reservedRows}
+        attackPoints={attackPoints}
+        tableData={mapTableData}
+      />
 
       <div className="grid gap-6 xl:grid-cols-2">
-        <ChartCard
-          title="Peta Dunia Ancaman per Negara"
-          description="Choropleth ISO-3 dari backend; dataset peta lokal offline."
-          isLoading={countries.isPending}
-          isError={countries.isError}
-          errorMessage={countries.error ? errMsg(countries.error) : undefined}
-          onRetry={() => void countries.refetch()}
-        >
-          <WorldChoropleth data={choropleth} points={attackPoints} />
-          {reservedRows.length > 0 ? (
-            <p className="mt-3 text-xs text-muted-foreground">
-              Reserved / tidak diketahui:{" "}
-              {reservedRows.map((r) => `${r.country_name || "(kosong)"} (${formatNumber(r.count)})`).join(" · ")}
-            </p>
-          ) : null}
-          {attackMap.data && attackMap.data.length > 0 ? (
-            <p className="mt-2 text-xs text-muted-foreground">
-              {attackPoints.length} titik kota GeoIP dari {attackMap.data.length} IP teratas.
-            </p>
-          ) : null}
-        </ChartCard>
-
-        <div className="space-y-6">
-          <GeoBanner />
-          <ChartCard
-            title="Top Blocked Domains"
-            isLoading={topDhost.isPending}
-            isError={topDhost.isError}
-            errorMessage={topDhost.error ? errMsg(topDhost.error) : undefined}
-            isEmpty={!topDhost.isPending && (topDhost.data?.length ?? 0) === 0}
-            onRetry={() => void topDhost.refetch()}
-          >
-            <DataTableShell isEmpty={(topDhost.data?.length ?? 0) === 0}>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-muted-foreground">
-                    <th scope="col" className="px-3 py-2 font-medium">Domain</th>
-                    <th scope="col" className="px-3 py-2 font-medium">Kategori</th>
-                    <th scope="col" className="px-3 py-2 font-medium">Severity</th>
-                    <th scope="col" className="px-3 py-2 text-right font-medium">Jumlah</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(topDhost.data ?? []).map((r, i) => (
-                    <tr key={`${r.dhost}-${r.severity}-${i}`} className="border-b last:border-0">
-                      <td className="px-3 py-2"><CopyableMono value={r.dhost} label="Domain terblokir" /></td>
-                      <td className="px-3 py-2">{r.category}</td>
-                      <td className="px-3 py-2">{r.severity}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{formatNumber(r.count)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </DataTableShell>
-          </ChartCard>
-        </div>
+        <SummaryPanel filters={filters} query={summary} />
+        <TopDhostPanel filters={filters} query={topDhost} />
       </div>
 
       {canEvents ? (
-        <ChartCard
-          title="Event UTM Detail"
-          description="Telusuri event per baris. Berikutnya aktif hanya bila halaman penuh (50 baris)."
-          isLoading={events.isPending && submitted !== null}
-          isError={events.isError}
-          errorMessage={events.error ? errMsg(events.error) : undefined}
-          isEmpty={submitted !== null && eventsRows.length === 0}
-          emptyMessage="Tidak ada event UTM yang cocok."
-          onRetry={() => void events.refetch()}
-          action={
-            <form onSubmit={onSearch} className="flex flex-wrap items-end gap-2" aria-label="Filter event UTM">
-              <div className="space-y-1">
-                <Label htmlFor="utm-subtype">Subtype</Label>
-                <Input id="utm-subtype" value={subtype} onChange={(e) => setSubtype(e.target.value)} placeholder="ips…" className="h-8 w-28" />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="utm-severity">Severity</Label>
-                <Input id="utm-severity" value={severity} onChange={(e) => setSeverity(e.target.value)} placeholder="high…" className="h-8 w-28" />
-              </div>
-              <Button type="submit" size="sm">
-                <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                Saring
-              </Button>
-            </form>
-          }
-        >
-          {submitted === null ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">Pilih Saring untuk memuat event detail.</p>
-          ) : (
-            <div className="space-y-3">
-              <DataTableShell isEmpty={eventsRows.length === 0}>
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b text-left text-muted-foreground">
-                      <th scope="col" className="px-3 py-2 font-medium">Waktu</th>
-                      <th scope="col" className="px-3 py-2 font-medium">Serangan / Kategori</th>
-                      <th scope="col" className="px-3 py-2 font-medium">Sumber</th>
-                      <th scope="col" className="px-3 py-2 font-medium">Host/URL</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {eventsRows.map((e, i) => (
-                      <tr key={`${e.ts}-${e.sessionid}-${i}`} className="border-b align-top last:border-0">
-                        <td className="px-3 py-2 text-xs tabular-nums">{formatDateTime(e.ts)}</td>
-                        <td className="px-3 py-2">
-                          <span className="font-medium">{e.attack_name || e.category || e.subtype}</span>
-                          <span className="block text-xs text-muted-foreground">
-                            {e.cve ? `CVE: ${e.cve} · ` : ""}{e.severity} · {e.action}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2 text-xs">
-                          <CopyableMono value={e.srcip} label="IP sumber" />
-                          <span className="block text-muted-foreground">{e.srccountry} → {e.dstcountry} · {e.user || "tanpa user"}</span>
-                        </td>
-                        <td className="px-3 py-2 text-xs">
-                          <span className="block break-all">{e.dhost || "—"}</span>
-                          {e.url ? <span className="block break-all text-muted-foreground">{e.url}</span> : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </DataTableShell>
-              <PaginationBar rowsReturned={eventsRows.length} limit={50} offset={offset} onOffsetChange={setOffset} />
-            </div>
-          )}
-        </ChartCard>
+        <UtmEventsPanel />
       ) : (
-        <p className="text-sm text-muted-foreground">
-          Tabel event detail hanya untuk network_engineer/admin. Ringkasan, peta, dan top domain tetap dapat dilihat.
+        <p className="text-sm text-muted-foreground text-pretty" role="note">
+          Detailed UTM events are available to network engineers and administrators. Summary
+          cards, the map, and top blocked domains remain visible.
         </p>
       )}
-    </div>
-  );
-}
-
-/** Banner informatif bila .mmdb kota belum terpasang (meta geoip_city_available=false). */
-function GeoBanner() {
-  const filters = useGlobalFilters();
-  const q = useAttackMap(filters, 1);
-  // useAttackMap memakai ApiClient (envelope.data); ketersediaan kota dibaca dari
-  // keberadaan koordinat pada hasil: bila tidak ada satu pun city, anggap banner relevan
-  // hanya bila endpoint sukses tetapi semua city null. Bila query gagal, banner tidak ditampilkan
-  // (panel peta sendiri yang menampilkan error).
-  if (q.isPending || q.isError) return null;
-  const rows = q.data ?? [];
-  const anyCity = rows.some((r) => r.city !== null);
-  if (anyCity) return null;
-  return (
-    <div className="flex items-start gap-3 rounded-xl border border-amber-600/40 bg-amber-50 px-4 py-3 text-sm dark:bg-amber-950/30" role="status">
-      <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden="true" />
-      <p className="text-pretty">
-        <span className="font-medium">Koordinat kota belum tersedia.</span> File GeoIP City (.mmdb) belum terpasang di
-        server, sehingga overlay serangan disembunyikan. Choropleth negara tetap bekerja penuh.
-      </p>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AlertTriangle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ interface ConfirmDialogProps {
   onConfirm: () => void | Promise<void>;
 }
 
-/** Confirmation dialog for destructive or non-reversible actions. */
+/** Confirmation dialog for destructive or non-reversible actions (error-safe). */
 export function ConfirmDialog({
   open,
   onOpenChange,
@@ -26,13 +27,29 @@ export function ConfirmDialog({
   busy = false,
   onConfirm,
 }: ConfirmDialogProps) {
+  const [error, setError] = useState<string | null>(null);
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen) setError(null);
+    onOpenChange(nextOpen);
+  }
+
   async function handleConfirm() {
-    await onConfirm();
-    onOpenChange(false);
+    setError(null);
+    try {
+      await onConfirm();
+      onOpenChange(false);
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : "The action could not be completed. Try again.",
+      );
+    }
   }
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+    <DialogPrimitive.Root open={open} onOpenChange={handleOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-overlay-scrim" />
         <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 grid w-full max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-border bg-surface-dialog p-6 text-foreground shadow-lg">
@@ -56,6 +73,14 @@ export function ConfirmDialog({
               <X className="h-4 w-4" aria-hidden="true" />
             </Button>
           </DialogPrimitive.Close>
+          {error ? (
+            <p
+              role="alert"
+              className="rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-fg text-pretty"
+            >
+              {error}
+            </p>
+          ) : null}
           <div className="flex justify-end gap-2">
             <DialogPrimitive.Close asChild>
               <Button type="button" variant="outline" disabled={busy}>

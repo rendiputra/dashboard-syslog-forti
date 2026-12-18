@@ -3,39 +3,69 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
 import { useAlertRules } from "@/lib/api/moduleQueries";
-import { api, ApiError } from "@/lib/api/client";
+import { api } from "@/lib/api/client";
 import type { AlertRule } from "@/lib/api/types";
 import type { AlertRuleInput } from "@/lib/api/moduleTypes";
+import { englishErrorHint } from "@/lib/error-message";
 import { formatDateTime } from "@/lib/format";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useToast } from "@/components/ui/toast";
 import { ChartCard } from "@/components/primitives/ChartCard";
-import { MegaDialog } from "@/components/crud/MegaDialog";
+import { DataTable, type DataTableColumn } from "@/components/primitives/DataTable";
+import { MonoText } from "@/components/primitives/MonoText";
+import { PageHeader } from "@/components/primitives/PageHeader";
+import { SeverityBadge, type SeverityLevel } from "@/components/primitives/SeverityBadge";
+import { StatusBadge } from "@/components/primitives/StatusBadge";
 import { ConfirmDialog } from "@/components/crud/ConfirmDialog";
-import { DataTableShell } from "@/components/primitives/DataTableShell";
+import { MegaDialog } from "@/components/crud/MegaDialog";
 
 const SEVERITIES = ["info", "warning", "critical"] as const;
 
-export function validateAlertInput(v: { name: string; module: string; severity: string; conditionText: string }): string | null {
-  if (!v.name.trim()) return "Nama alert wajib diisi.";
-  if (!v.module.trim()) return "Modul wajib diisi.";
-  if (!SEVERITIES.includes(v.severity as (typeof SEVERITIES)[number])) return "Severity harus info, warning, atau critical.";
+export function validateAlertInput(v: {
+  name: string;
+  module: string;
+  severity: string;
+  conditionText: string;
+}): string | null {
+  if (!v.name.trim()) return "Name is required.";
+  if (!v.module.trim()) return "Module is required.";
+  if (!SEVERITIES.includes(v.severity as (typeof SEVERITIES)[number])) {
+    return "Severity must be Info, Warning, or Critical.";
+  }
   try {
     const parsed: unknown = JSON.parse(v.conditionText || "{}");
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return "Kondisi harus berupa objek JSON.";
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return "Condition must be a JSON object.";
+    }
   } catch {
-    return "Kondisi bukan JSON yang valid.";
+    return "Condition is not valid JSON.";
   }
   return null;
+}
+
+function severityPresentation(value: string): { level: SeverityLevel; label: string } {
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "critical") return { level: "critical", label: "Critical" };
+  if (normalized === "warning") return { level: "medium", label: "Warning" };
+  if (normalized === "info") return { level: "info", label: "Info" };
+  return { level: "info", label: value || "Info" };
 }
 
 export function AlertsPage() {
   const { user } = useAuth();
   const canWrite = user?.role === "admin" || user?.role === "network_engineer";
   const queryClient = useQueryClient();
+  const { toast } = useToast();
   const rules = useAlertRules();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["alert-rules"] });
 
@@ -44,7 +74,8 @@ export function AlertsPage() {
     onSuccess: invalidate,
   });
   const updateMut = useMutation({
-    mutationFn: (args: { id: number; body: AlertRuleInput }) => api.put<AlertRule>(`/alerts/rules/${args.id}`, args.body),
+    mutationFn: (args: { id: number; body: AlertRuleInput }) =>
+      api.put<AlertRule>(`/alerts/rules/${args.id}`, args.body),
     onSuccess: invalidate,
   });
   const deleteMut = useMutation({
@@ -59,7 +90,7 @@ export function AlertsPage() {
 
   const [name, setName] = useState("");
   const [moduleName, setModuleName] = useState("");
-  const [severity, setSeverity] = useState<string>("warning");
+  const [severity, setSeverity] = useState("warning");
   const [enabled, setEnabled] = useState(true);
   const [conditionText, setConditionText] = useState("{}");
 
@@ -85,11 +116,16 @@ export function AlertsPage() {
     setDialogOpen(true);
   }
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    const err = validateAlertInput({ name, module: moduleName, severity, conditionText });
-    if (err) {
-      setFormError(err);
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const validationError = validateAlertInput({
+      name,
+      module: moduleName,
+      severity,
+      conditionText,
+    });
+    if (validationError) {
+      setFormError(validationError);
       return;
     }
     setFormError(null);
@@ -103,10 +139,17 @@ export function AlertsPage() {
     try {
       if (editing) await updateMut.mutateAsync({ id: editing.id, body });
       else await createMut.mutateAsync(body);
+      toast({
+        variant: "success",
+        title: editing ? "Alert rule updated" : "Alert rule created",
+        description: `${body.name} was saved.`,
+      });
       setDialogOpen(false);
       setEditing(null);
-    } catch (err2) {
-      setFormError(err2 instanceof ApiError ? err2.hint : "Simpan alert gagal. Coba lagi.");
+    } catch (error) {
+      const message = englishErrorHint(error, "Couldn't save the alert rule. Try again.");
+      setFormError(message);
+      toast({ variant: "danger", title: "Couldn't save alert rule", description: message });
     }
   }
 
@@ -118,146 +161,250 @@ export function AlertsPage() {
       severity: rule.severity,
       is_enabled: !rule.is_enabled,
     };
-    await updateMut.mutateAsync({ id: rule.id, body });
+    try {
+      await updateMut.mutateAsync({ id: rule.id, body });
+      toast({
+        variant: "success",
+        title: rule.is_enabled ? "Alert rule disabled" : "Alert rule enabled",
+        description: rule.name,
+      });
+    } catch (error) {
+      toast({
+        variant: "danger",
+        title: "Couldn't update alert rule",
+        description: englishErrorHint(error, "Try again."),
+      });
+    }
+  }
+
+  async function onConfirmDelete() {
+    if (!deleteTarget) return;
+    try {
+      await deleteMut.mutateAsync(deleteTarget.id);
+      toast({
+        variant: "success",
+        title: "Alert rule deleted",
+        description: deleteTarget.name,
+      });
+      setDeleteTarget(null);
+    } catch (error) {
+      const message = englishErrorHint(error, "Couldn't delete the alert rule. Try again.");
+      toast({ variant: "danger", title: "Couldn't delete alert rule", description: message });
+      throw new Error(message);
+    }
+  }
+
+  const columns: DataTableColumn<AlertRule>[] = [
+    {
+      key: "name",
+      header: "Alert rule",
+      sortValue: (row) => row.name,
+      cell: (row) => (
+        <div className="min-w-36">
+          <span className="font-medium text-foreground">{row.name}</span>
+          <span className="block text-xs text-muted-foreground">
+            {row.module} · created {formatDateTime(row.created_at)}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: "severity",
+      header: "Severity",
+      sortValue: (row) => row.severity,
+      cell: (row) => {
+        const presentation = severityPresentation(row.severity);
+        return <SeverityBadge severity={presentation.level} label={presentation.label} />;
+      },
+    },
+    {
+      key: "condition",
+      header: "Condition",
+      sortValue: (row) => JSON.stringify(row.condition ?? {}),
+      cell: (row) => (
+        <MonoText value={JSON.stringify(row.condition ?? {})} label="condition" copyable />
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (row) => (row.is_enabled ? 1 : 0),
+      cell: (row) => (
+        <StatusBadge
+          status={row.is_enabled ? "ok" : "neutral"}
+          label={row.is_enabled ? "Enabled" : "Disabled"}
+        />
+      ),
+    },
+  ];
+
+  if (canWrite) {
+    columns.push({
+      key: "actions",
+      header: "Actions",
+      cell: (row) => (
+        <div className="flex flex-wrap justify-end gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={updateMut.isPending}
+            onClick={() => void onToggle(row)}
+            aria-label={row.is_enabled ? `Disable alert rule ${row.name}` : `Enable alert rule ${row.name}`}
+          >
+            {row.is_enabled ? "Disable" : "Enable"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => openEdit(row)}
+            aria-label={`Edit alert rule ${row.name}`}
+          >
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => setDeleteTarget(row)}
+            aria-label={`Delete alert rule ${row.name}`}
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </div>
+      ),
+    });
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-balance">Aturan Alert</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted-foreground text-pretty">
-            {canWrite
-              ? "Kelola aturan alert. Perubahan antarmuka memakai PUT payload lengkap sesuai kontrak backend."
-              : "Anda memiliki akses baca saja. Pembuatan dan perubahan aturan memerlukan role engineer/admin."}
-          </p>
-        </div>
-        {canWrite ? (
-          <Button type="button" onClick={openCreate}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Alert baru
-          </Button>
-        ) : null}
-      </div>
+      <PageHeader
+        title="Alert rules"
+        subtitle={
+          canWrite
+            ? "Create, edit, toggle, and delete alert rules. Updates send the full rule payload to match the backend contract."
+            : "Read-only view of alert rules. Creating or editing rules requires the network engineer or administrator role."
+        }
+        actions={
+          canWrite ? (
+            <Button type="button" onClick={openCreate}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Create alert rule
+            </Button>
+          ) : null
+        }
+      />
 
       <ChartCard
-        title="Daftar Aturan"
-        isLoading={rules.isPending}
-        isError={rules.isError}
-        errorMessage={rules.error instanceof ApiError ? rules.error.hint : rules.isError ? "Gagal memuat aturan alert." : undefined}
-        isEmpty={!rules.isPending && (rules.data?.length ?? 0) === 0}
-        emptyMessage="Belum ada aturan alert. Buat aturan pertama bila Anda memiliki izin tulis."
-        onRetry={() => void rules.refetch()}
+        title="Alert rule list"
+        description="Rules evaluated against streaming telemetry. Conditions are stored as JSON objects."
       >
-        <DataTableShell isEmpty={(rules.data?.length ?? 0) === 0}>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-muted-foreground">
-                <th scope="col" className="px-3 py-2 font-medium">Nama / Modul</th>
-                <th scope="col" className="px-3 py-2 font-medium">Severity</th>
-                <th scope="col" className="px-3 py-2 font-medium">Kondisi</th>
-                <th scope="col" className="px-3 py-2 font-medium">Status</th>
-                {canWrite ? <th scope="col" className="px-3 py-2 font-medium"><span className="sr-only">Aksi</span></th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {(rules.data ?? []).map((r) => (
-                <tr key={r.id} className="border-b align-top last:border-0">
-                  <td className="px-3 py-2">
-                    <span className="font-medium">{r.name}</span>
-                    <span className="block text-xs text-muted-foreground">{r.module} · dibuat {formatDateTime(r.created_at)}</span>
-                  </td>
-                  <td className="px-3 py-2">
-                    <Badge variant={r.severity === "critical" ? "destructive" : r.severity === "warning" ? "outline" : "secondary"}>{r.severity}</Badge>
-                  </td>
-                  <td className="px-3 py-2">
-                    <code className="block max-w-md truncate font-mono text-xs" translate="no" title={JSON.stringify(r.condition)}>
-                      {JSON.stringify(r.condition)}
-                    </code>
-                  </td>
-                  <td className="px-3 py-2">
-                    <Badge variant={r.is_enabled ? "default" : "outline"}>{r.is_enabled ? "Aktif" : "Nonaktif"}</Badge>
-                  </td>
-                  {canWrite ? (
-                    <td className="px-3 py-2">
-                      <div className="flex gap-1">
-                        <Button type="button" variant="ghost" size="sm" onClick={() => void onToggle(r)} aria-label={r.is_enabled ? `Nonaktifkan ${r.name}` : `Aktifkan ${r.name}`}>
-                          {r.is_enabled ? "Nonaktifkan" : "Aktifkan"}
-                        </Button>
-                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(r)} aria-label={`Ubah ${r.name}`}>
-                          <Pencil className="h-4 w-4" aria-hidden="true" />
-                        </Button>
-                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => setDeleteTarget(r)} aria-label={`Hapus ${r.name}`}>
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </Button>
-                      </div>
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </DataTableShell>
+        <DataTable
+          columns={columns}
+          rows={rules.data ?? []}
+          rowKey={(row) => String(row.id)}
+          caption="Alert rules with severity, condition and enabled status"
+          ariaLabel="Alert rules"
+          isLoading={rules.isPending}
+          isError={rules.isError}
+          error={rules.error}
+          onRetry={() => void rules.refetch()}
+          emptyDescription="No alert rules exist yet. Create the first rule if you have write permission."
+          emptyActionLabel={canWrite ? "Create alert rule" : "Refresh data"}
+          onEmptyAction={canWrite ? openCreate : () => void rules.refetch()}
+        />
       </ChartCard>
 
       <MegaDialog
         open={dialogOpen}
-        onOpenChange={(o) => {
-          setDialogOpen(o);
-          if (!o) setEditing(null);
+        onOpenChange={(open) => {
+          setDialogOpen(open);
+          if (!open) setEditing(null);
         }}
-        title={editing ? "Ubah aturan alert" : "Buat aturan alert baru"}
-        description="Nama, modul, dan severity wajib. Kondisi adalah objek JSON."
+        title={editing ? "Edit alert rule" : "Create alert rule"}
+        description="Name, module, and severity are required. Condition must be a JSON object."
       >
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
-          <div className="space-y-1">
-            <Label htmlFor="alert-name">Nama</Label>
-            <Input id="alert-name" name="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="mis. UTM High Spike…" required />
+          <div className="space-y-2">
+            <Label htmlFor="alert-name">Name</Label>
+            <Input
+              id="alert-name"
+              name="name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="e.g. UTM high spike"
+              aria-invalid={formError ? true : undefined}
+              aria-describedby={formError ? "alert-form-error" : undefined}
+            />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1">
-              <Label htmlFor="alert-module">Modul</Label>
-              <Input id="alert-module" name="module" value={moduleName} onChange={(e) => setModuleName(e.target.value)} placeholder="mis. security…" required />
+            <div className="space-y-2">
+              <Label htmlFor="alert-module">Module</Label>
+              <Input
+                id="alert-module"
+                name="module"
+                value={moduleName}
+                onChange={(event) => setModuleName(event.target.value)}
+                placeholder="e.g. security"
+                aria-invalid={formError ? true : undefined}
+                aria-describedby={formError ? "alert-form-error" : undefined}
+              />
             </div>
-            <div className="space-y-1">
+            <div className="space-y-2">
               <Label htmlFor="alert-severity">Severity</Label>
-              <select
-                id="alert-severity"
-                aria-label="Severity alert"
-                className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                value={severity}
-                onChange={(e) => setSeverity(e.target.value)}
-              >
-                {SEVERITIES.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
+              <Select value={severity} onValueChange={setSeverity}>
+                <SelectTrigger id="alert-severity" aria-label="Severity">
+                  <SelectValue placeholder="Select severity" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="info">Info</SelectItem>
+                  <SelectItem value="warning">Warning</SelectItem>
+                  <SelectItem value="critical">Critical</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
-          <div className="space-y-1">
-            <Label htmlFor="alert-condition">Kondisi (JSON)</Label>
+          <div className="space-y-2">
+            <Label htmlFor="alert-condition">Condition (JSON object)</Label>
             <textarea
               id="alert-condition"
               name="condition"
               rows={5}
               value={conditionText}
-              onChange={(e) => setConditionText(e.target.value)}
-              className="w-full rounded-md border border-input bg-transparent px-3 py-2 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onChange={(event) => setConditionText(event.target.value)}
+              className="min-h-28 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-base text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-[invalid=true]:border-danger-border aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-danger-border"
               spellCheck={false}
               aria-invalid={formError ? true : undefined}
+              aria-describedby={formError ? "alert-form-error" : undefined}
             />
           </div>
           <div className="flex items-center gap-2">
-            <Checkbox id="alert-enabled" checked={enabled} onCheckedChange={(v) => setEnabled(v === true)} aria-label="Alert aktif" />
-            <Label htmlFor="alert-enabled" className="cursor-pointer">Aktif</Label>
+            <Checkbox
+              id="alert-enabled"
+              checked={enabled}
+              onCheckedChange={(value) => setEnabled(value === true)}
+              aria-label="Enabled"
+            />
+            <Label htmlFor="alert-enabled" className="cursor-pointer">
+              Enabled
+            </Label>
           </div>
           {formError ? (
-            <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{formError}</p>
+            <p
+              id="alert-form-error"
+              role="alert"
+              className="rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-fg"
+            >
+              {formError}
+            </p>
           ) : null}
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>Batal</Button>
-            <Button type="submit" disabled={createMut.isPending || updateMut.isPending}>
-              {createMut.isPending || updateMut.isPending ? "Menyimpan…" : "Simpan"}
+            <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" isLoading={createMut.isPending || updateMut.isPending}>
+              Save rule
             </Button>
           </div>
         </form>
@@ -265,17 +412,14 @@ export function AlertsPage() {
 
       <ConfirmDialog
         open={deleteTarget !== null}
-        onOpenChange={(o) => {
-          if (!o) setDeleteTarget(null);
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
         }}
-        title="Hapus aturan alert?"
-        description={`Aturan "${deleteTarget?.name ?? ""}" beserta konfigurasinya akan dihapus permanen.`}
-        confirmLabel="Ya, hapus"
+        title="Delete alert rule?"
+        description={`Delete "${deleteTarget?.name ?? ""}" permanently? This cannot be undone.`}
+        confirmLabel="Delete alert rule"
         busy={deleteMut.isPending}
-        onConfirm={async () => {
-          if (deleteTarget) await deleteMut.mutateAsync(deleteTarget.id);
-          setDeleteTarget(null);
-        }}
+        onConfirm={onConfirmDelete}
       />
     </div>
   );

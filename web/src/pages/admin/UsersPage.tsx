@@ -3,44 +3,73 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useAuth } from "@/providers/AuthProvider";
 import { useUsers } from "@/lib/api/moduleQueries";
-import { api, ApiError } from "@/lib/api/client";
+import { api } from "@/lib/api/client";
 import type { AppUser } from "@/lib/api/moduleTypes";
 import type { Role } from "@/lib/api/types";
+import { englishErrorHint } from "@/lib/error-message";
 import { formatDateTime } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useToast } from "@/components/ui/toast";
 import { ChartCard } from "@/components/primitives/ChartCard";
-import { DataTableShell } from "@/components/primitives/DataTableShell";
+import { DataTable, type DataTableColumn } from "@/components/primitives/DataTable";
+import { PageHeader } from "@/components/primitives/PageHeader";
+import { StatusBadge } from "@/components/primitives/StatusBadge";
 import { ConfirmDialog } from "@/components/crud/ConfirmDialog";
 import { MegaDialog } from "@/components/crud/MegaDialog";
 
-const ROLES: Role[] = ["admin", "network_engineer", "executive"];
+export const USER_ROLES: Role[] = ["admin", "network_engineer", "executive"];
 
-export function validateUserForm(v: { username: string; password: string; requirePassword: boolean }): string | null {
-  if (!v.username.trim()) return "Nama pengguna wajib diisi.";
-  if (v.requirePassword && !v.password) return "Kata sandi wajib diisi untuk pengguna baru.";
-  if (v.password && v.password.length < 8) return "Kata sandi minimal 8 karakter.";
+export const ROLE_LABELS: Record<Role, string> = {
+  admin: "Administrator",
+  network_engineer: "Network engineer",
+  executive: "Executive",
+};
+
+export function validateUserForm(v: {
+  username: string;
+  password: string;
+  requirePassword: boolean;
+}): string | null {
+  if (!v.username.trim()) return "Username is required.";
+  if (v.requirePassword && !v.password) return "Password is required for a new user.";
+  if (v.password && v.password.length < 8) return "Password must be at least 8 characters.";
   return null;
+}
+
+interface UserFormBody {
+  username: string;
+  role: Role;
+  display_name: string;
+  is_active: boolean;
+  password?: string;
 }
 
 export function UsersPage() {
   const { user: currentUser } = useAuth();
-  const isAdmin = currentUser?.role === "admin";
-  const qc = useQueryClient();
-  const users = useUsers(isAdmin);
-  const invalidate = () => qc.invalidateQueries({ queryKey: ["admin-users"] });
+  const canManage = currentUser?.role === "admin";
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const users = useUsers(canManage);
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["admin-users"] });
 
   const createMut = useMutation({
-    mutationFn: (b: { username: string; password: string; role: Role; display_name: string; is_active: boolean }) =>
-      api.post<AppUser>("/admin/users", b),
+    mutationFn: (body: Required<UserFormBody>) => api.post<AppUser>("/admin/users", body),
     onSuccess: invalidate,
   });
   const updateMut = useMutation({
-    mutationFn: (a: { id: number; b: { username: string; role: Role; display_name: string; is_active: boolean; password?: string } }) =>
-      api.put<AppUser>(`/admin/users/${a.id}`, a.b),
+    mutationFn: (args: { id: number; body: UserFormBody }) =>
+      api.put<AppUser>(`/admin/users/${args.id}`, args.body),
     onSuccess: invalidate,
   });
   const deleteMut = useMutation({
@@ -50,7 +79,8 @@ export function UsersPage() {
 
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<AppUser | null>(null);
-  const [del, setDel] = useState<AppUser | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AppUser | null>(null);
+  const [toggleTarget, setToggleTarget] = useState<AppUser | null>(null);
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [role, setRole] = useState<Role>("executive");
@@ -60,146 +90,377 @@ export function UsersPage() {
 
   function openCreate() {
     setEditing(null);
-    setUsername(""); setDisplayName(""); setRole("executive"); setActive(true); setPassword(""); setError(null); setOpen(true);
-  }
-  function openEdit(u: AppUser) {
-    setEditing(u);
-    setUsername(u.username); setDisplayName(u.display_name ?? ""); setRole(u.role); setActive(u.is_active); setPassword(""); setError(null); setOpen(true);
+    setUsername("");
+    setDisplayName("");
+    setRole("executive");
+    setActive(true);
+    setPassword("");
+    setError(null);
+    setOpen(true);
   }
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    const verr = validateUserForm({ username, password, requirePassword: !editing });
-    if (verr) { setError(verr); return; }
+  function openEdit(target: AppUser) {
+    setEditing(target);
+    setUsername(target.username);
+    setDisplayName(target.display_name ?? "");
+    setRole(target.role);
+    setActive(target.is_active);
+    setPassword("");
+    setError(null);
+    setOpen(true);
+  }
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const validationError = validateUserForm({
+      username,
+      password,
+      requirePassword: !editing,
+    });
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
     setError(null);
     try {
       if (editing) {
-        await updateMut.mutateAsync({
-          id: editing.id,
-          b: {
-            username: username.trim(), role, display_name: displayName.trim(), is_active: active,
-            ...(password ? { password } : {}),
-          },
-        });
+        const body: UserFormBody = {
+          username: username.trim(),
+          role,
+          display_name: displayName.trim(),
+          is_active: active,
+          ...(password ? { password } : {}),
+        };
+        await updateMut.mutateAsync({ id: editing.id, body });
       } else {
-        await createMut.mutateAsync({ username: username.trim(), password, role, display_name: displayName.trim(), is_active: active });
+        const body: Required<UserFormBody> = {
+          username: username.trim(),
+          password,
+          role,
+          display_name: displayName.trim(),
+          is_active: active,
+        };
+        await createMut.mutateAsync(body);
       }
+      toast({
+        variant: "success",
+        title: editing ? "User updated" : "User created",
+        description: `${username.trim()} (${ROLE_LABELS[role]}) was saved.`,
+      });
       setOpen(false);
       setEditing(null);
+      setPassword("");
     } catch (err) {
-      setError(err instanceof ApiError ? err.hint : "Simpan pengguna gagal.");
+      const message = englishErrorHint(err, "Couldn't save the user. Try again.");
+      setError(message);
+      toast({ variant: "danger", title: "Couldn't save user", description: message });
     }
   }
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-balance">Manajemen Pengguna</h1>
-        <p className="mt-1 max-w-3xl text-sm text-muted-foreground text-pretty">
-          Kelola pengguna dan peran. Kata sandi/hash tidak pernah ditampilkan; bidang kata sandi kosong saat mengubah berarti tidak mengganti sandi.
+  async function onConfirmToggle() {
+    if (!toggleTarget) return;
+    const target = toggleTarget;
+    const nextActive = !target.is_active;
+    const body: UserFormBody = {
+      username: target.username,
+      role: target.role,
+      display_name: target.display_name ?? "",
+      is_active: nextActive,
+    };
+    try {
+      await updateMut.mutateAsync({ id: target.id, body });
+      toast({
+        variant: "success",
+        title: nextActive ? "User activated" : "User deactivated",
+        description: target.username,
+      });
+      setToggleTarget(null);
+    } catch (err) {
+      const message = englishErrorHint(err, "Couldn't update the user. Try again.");
+      toast({ variant: "danger", title: "Couldn't update user", description: message });
+      throw new Error(message);
+    }
+  }
+
+  async function onConfirmDelete() {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    try {
+      await deleteMut.mutateAsync(target.id);
+      toast({ variant: "success", title: "User deleted", description: target.username });
+      setDeleteTarget(null);
+    } catch (err) {
+      const message = englishErrorHint(err, "Couldn't delete the user. Try again.");
+      toast({ variant: "danger", title: "Couldn't delete user", description: message });
+      throw new Error(message);
+    }
+  }
+
+  const columns: DataTableColumn<AppUser>[] = [
+    {
+      key: "user",
+      header: "User",
+      sortValue: (row) => row.username,
+      cell: (row) => (
+        <div className="min-w-32">
+          <span className="font-medium text-foreground">{row.username}</span>
+          {row.display_name ? (
+            <span className="mt-0.5 block text-xs text-muted-foreground">{row.display_name}</span>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: "role",
+      header: "Role",
+      sortValue: (row) => ROLE_LABELS[row.role] ?? row.role,
+      cell: (row) => <Badge variant="secondary">{ROLE_LABELS[row.role] ?? row.role}</Badge>,
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (row) => (row.is_active ? 1 : 0),
+      cell: (row) => (
+        <StatusBadge
+          status={row.is_active ? "ok" : "neutral"}
+          label={row.is_active ? "Active" : "Inactive"}
+        />
+      ),
+    },
+    {
+      key: "created",
+      header: "Created",
+      sortValue: (row) => row.created_at,
+      cell: (row) => (
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {formatDateTime(row.created_at)}
+        </span>
+      ),
+    },
+  ];
+
+  if (canManage) {
+    columns.push({
+      key: "actions",
+      header: "Actions",
+      cell: (row) => (
+        <div className="flex flex-wrap justify-end gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setToggleTarget(row)}
+            aria-label={`${row.is_active ? "Deactivate" : "Activate"} user ${row.username}`}
+          >
+            {row.is_active ? "Deactivate" : "Activate"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => openEdit(row)}
+            aria-label={`Edit user ${row.username}`}
+          >
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => setDeleteTarget(row)}
+            aria-label={`Delete user ${row.username}`}
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        </div>
+      ),
+    });
+  }
+
+  if (!canManage) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="User management"
+          subtitle="Manage application users, roles, and access status."
+        />
+        <p className="text-sm text-muted-foreground text-pretty" role="note">
+          User management is available to administrators. Ask an administrator if you need to
+          change a user account.
         </p>
       </div>
+    );
+  }
+
+  const toggleActive = toggleTarget?.is_active === true;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="User management"
+        subtitle="Create users, assign roles, reset passwords, and activate or deactivate access. Passwords and hashes are never displayed."
+        actions={
+          <Button type="button" onClick={openCreate}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Create user
+          </Button>
+        }
+      />
 
       <ChartCard
-        title="Pengguna Terdaftar"
-        isLoading={users.isPending}
-        isError={users.isError}
-        errorMessage={users.error instanceof ApiError ? users.error.hint : users.isError ? "Gagal memuat pengguna." : undefined}
-        isEmpty={!users.isPending && (users.data?.length ?? 0) === 0}
-        emptyMessage="Belum ada pengguna selain bootstrap."
-        onRetry={() => void users.refetch()}
-        action={isAdmin ? <Button type="button" size="sm" onClick={openCreate}><Plus className="h-4 w-4" aria-hidden="true" /> Pengguna baru</Button> : undefined}
+        title="Registered users"
+        description="Roles map to exact backend values: administrator, network engineer, and executive."
       >
-        <DataTableShell isEmpty={(users.data?.length ?? 0) === 0}>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left text-muted-foreground">
-                <th scope="col" className="px-3 py-2 font-medium">Pengguna</th>
-                <th scope="col" className="px-3 py-2 font-medium">Peran</th>
-                <th scope="col" className="px-3 py-2 font-medium">Status</th>
-                <th scope="col" className="px-3 py-2 font-medium">Dibuat</th>
-                {isAdmin ? <th scope="col" className="px-3 py-2 font-medium"><span className="sr-only">Aksi</span></th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {(users.data ?? []).map((u) => (
-                <tr key={u.id} className="border-b last:border-0">
-                  <td className="px-3 py-2">
-                    <span className="font-medium">{u.username}</span>
-                    {u.display_name ? <span className="block text-xs text-muted-foreground">{u.display_name}</span> : null}
-                  </td>
-                  <td className="px-3 py-2"><Badge variant="secondary">{u.role}</Badge></td>
-                  <td className="px-3 py-2"><Badge variant={u.is_active ? "default" : "outline"}>{u.is_active ? "Aktif" : "Nonaktif"}</Badge></td>
-                  <td className="px-3 py-2 text-xs tabular-nums">{formatDateTime(u.created_at)}</td>
-                  {isAdmin ? (
-                    <td className="px-3 py-2">
-                      <div className="flex gap-1">
-                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(u)} aria-label={`Ubah pengguna ${u.username}`}>
-                          <Pencil className="h-4 w-4" aria-hidden="true" />
-                        </Button>
-                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => setDel(u)} aria-label={`Hapus pengguna ${u.username}`}>
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </Button>
-                      </div>
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </DataTableShell>
+        <DataTable
+          columns={columns}
+          rows={users.data ?? []}
+          rowKey={(row) => String(row.id)}
+          caption="Application users with role, status and created date"
+          ariaLabel="Users"
+          isLoading={users.isPending}
+          isError={users.isError}
+          error={users.error}
+          onRetry={() => void users.refetch()}
+          emptyDescription="No users exist beyond the initial bootstrap account."
+          emptyActionLabel="Create user"
+          onEmptyAction={openCreate}
+        />
       </ChartCard>
 
-      <MegaDialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setEditing(null); }} title={editing ? "Ubah pengguna" : "Buat pengguna baru"} description="Kata sandi hanya ditulis sekali dan tidak pernah ditampilkan kembali.">
+      <MegaDialog
+        open={open}
+        onOpenChange={(nextOpen) => {
+          setOpen(nextOpen);
+          if (!nextOpen) {
+            setEditing(null);
+            setPassword("");
+            setError(null);
+          }
+        }}
+        title={editing ? "Edit user" : "Create user"}
+        description="Passwords are written once and never shown again. Leave the password blank when editing to keep the current password."
+      >
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1">
-              <Label htmlFor="user-username">Nama pengguna</Label>
-              <Input id="user-username" name="username" autoComplete="off" autoCapitalize="off" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="mis. budi…" required />
+            <div className="space-y-2">
+              <Label htmlFor="user-username">Username</Label>
+              <Input
+                id="user-username"
+                name="username"
+                autoComplete="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                placeholder="e.g. alex"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? "user-form-error" : undefined}
+              />
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="user-display">Nama tampilan</Label>
-              <Input id="user-display" name="display_name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Nama lengkap (opsional)…" />
+            <div className="space-y-2">
+              <Label htmlFor="user-display">Display name</Label>
+              <Input
+                id="user-display"
+                name="display_name"
+                value={displayName}
+                onChange={(event) => setDisplayName(event.target.value)}
+                placeholder="Full name (optional)"
+              />
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1">
-              <Label htmlFor="user-role">Peran</Label>
-              <select
-                id="user-role"
-                aria-label="Peran pengguna"
-                className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                value={role}
-                onChange={(e) => setRole(e.target.value as Role)}
-              >
-                {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-              </select>
+            <div className="space-y-2">
+              <Label htmlFor="user-role">Role</Label>
+              <Select value={role} onValueChange={(value) => setRole(value as Role)}>
+                <SelectTrigger id="user-role" aria-label="Role">
+                  <SelectValue placeholder="Select a role" />
+                </SelectTrigger>
+                <SelectContent>
+                  {USER_ROLES.map((item) => (
+                    <SelectItem key={item} value={item}>
+                      {ROLE_LABELS[item]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="flex items-end gap-2 pb-1">
-              <Checkbox id="user-active" checked={active} onCheckedChange={(v) => setActive(v === true)} aria-label="Pengguna aktif" />
-              <Label htmlFor="user-active" className="cursor-pointer">Aktif</Label>
+              <Checkbox
+                id="user-active"
+                checked={active}
+                onCheckedChange={(value) => setActive(value === true)}
+                aria-label="Active user"
+              />
+              <Label htmlFor="user-active" className="cursor-pointer">
+                Active
+              </Label>
             </div>
           </div>
-          <div className="space-y-1">
-            <Label htmlFor="user-password">{editing ? "Kata sandi baru (kosongkan bila tetap)" : "Kata sandi"}</Label>
-            <Input id="user-password" name="password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={editing ? "Kosongkan bila tidak diganti…" : "Minimal 8 karakter…"} />
+          <div className="space-y-2">
+            <Label htmlFor="user-password">
+              {editing ? "New password (leave blank to keep current)" : "Password"}
+            </Label>
+            <Input
+              id="user-password"
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder={
+                editing ? "Leave blank to keep the current password" : "At least 8 characters"
+              }
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "user-form-error" : undefined}
+            />
           </div>
-          {error ? <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p> : null}
+          {error ? (
+            <p
+              id="user-form-error"
+              role="alert"
+              className="rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-fg"
+            >
+              {error}
+            </p>
+          ) : null}
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>Batal</Button>
-            <Button type="submit" disabled={createMut.isPending || updateMut.isPending}>Simpan</Button>
+            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" isLoading={createMut.isPending || updateMut.isPending}>
+              Save user
+            </Button>
           </div>
         </form>
       </MegaDialog>
 
       <ConfirmDialog
-        open={del !== null}
-        onOpenChange={(o) => { if (!o) setDel(null); }}
-        title="Hapus pengguna?"
-        description={`Pengguna "${del?.username ?? ""}" akan dihapus permanen dan tidak dapat login lagi.`}
-        confirmLabel="Ya, hapus"
+        open={toggleTarget !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setToggleTarget(null);
+        }}
+        title={toggleActive ? "Deactivate user?" : "Activate user?"}
+        description={
+          toggleActive
+            ? `Deactivate "${toggleTarget?.username ?? ""}"? They will no longer be able to sign in until reactivated.`
+            : `Activate "${toggleTarget?.username ?? ""}"? They will be able to sign in again.`
+        }
+        confirmLabel={toggleActive ? "Deactivate user" : "Activate user"}
+        destructive={toggleActive}
+        busy={updateMut.isPending}
+        onConfirm={onConfirmToggle}
+      />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setDeleteTarget(null);
+        }}
+        title="Delete user?"
+        description={`Delete "${deleteTarget?.username ?? ""}" permanently? This cannot be undone.`}
+        confirmLabel="Delete user"
         busy={deleteMut.isPending}
-        onConfirm={async () => { if (del) await deleteMut.mutateAsync(del.id); setDel(null); }}
+        onConfirm={onConfirmDelete}
       />
     </div>
   );

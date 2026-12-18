@@ -94,22 +94,4 @@ export default tseslint.config(
       "@typescript-eslint/no-explicit-any": "error",
     },
   },
-  /*
-   * Scoped Phase 1 exceptions for untouched Phase 2–6 legacy files only.
-   * These are non-a11y rules; no jsx-a11y rule is disabled anywhere.
-   */
-  {
-    files: ["src/components/charts/WorldChoropleth.tsx"],
-    rules: {
-      // Phase 0 P2-2 inline height style; remove in Phase 5/6.
-      "local/no-inline-style": "off",
-    },
-  },
-  {
-    files: ["src/pages/sdwan/SdwanPage.tsx", "src/pages/system/SystemHealthPage.tsx"],
-    rules: {
-      // Phase 0 legacy hook dependency warnings; refactor in Phase 5.
-      "react-hooks/exhaustive-deps": "off",
-    },
-  },
 );

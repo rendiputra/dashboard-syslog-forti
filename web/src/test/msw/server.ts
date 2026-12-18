@@ -1,18 +1,34 @@
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import {
+  adminUsersFixture,
+  alertRulesFixture,
+  auditLogFixture,
   bandwidthFixture,
+  clockSkewFixture,
   configAuditFixture,
   destinationsFixture,
   devicesFixture,
   endpointTraceFixture,
+  haGroupsFixture,
+  healthFixture,
+  interfacesFixture,
   overviewFixture,
   policiesFixture,
   rawLogsFixture,
   sankeyFixture,
+  sdwanSeriesFixture,
   servicesFixture,
   sitesFixture,
   talkersFixture,
+  utmAttackMapFixture,
+  utmCountriesFixture,
+  utmEventsFixture,
+  utmSummaryFixture,
+  utmTopDhostFixture,
+  vpnBruteForceFixture,
+  vpnEventsFixture,
+  vpnSummaryFixture,
 } from "./fixtures";
 import type { Role } from "@/lib/api/types";
 
@@ -65,7 +81,13 @@ export const handlers = [
   }),
 
   http.get("*/api/v1/metadata/sites", () => ok(sitesFixture)),
+  http.get("*/api/v1/metadata/ha-groups", () => ok(haGroupsFixture())),
   http.get("*/api/v1/metadata/devices", () => ok(devicesFixture)),
+  http.get("*/api/v1/metadata/interfaces", ({ request }) => {
+    const url = new URL(request.url);
+    const wanOnly = url.searchParams.get("wan_only") === "true";
+    return ok(interfacesFixture().filter((item) => !wanOnly || item.is_wan));
+  }),
 
   http.get("*/api/v1/executive/overview", () => ok(overviewFixture())),
   http.get("*/api/v1/traffic/bandwidth", () => ok(bandwidthFixture())),
@@ -126,6 +148,94 @@ export const handlers = [
     );
     return ok(filtered.slice(offset, offset + limit));
   }),
+
+  /* ---- Phase 6 read handlers ---- */
+  http.get("*/api/v1/security/summary", () => ok(utmSummaryFixture())),
+  http.get("*/api/v1/security/top-dhost", () => ok(utmTopDhostFixture())),
+  http.get("*/api/v1/security/countries", () => ok(utmCountriesFixture())),
+  http.get("*/api/v1/security/attack-map", () => ok(utmAttackMapFixture(true))),
+  http.get("*/api/v1/security/events", ({ request }) => {
+    const url = new URL(request.url);
+    const subtype = url.searchParams.get("subtype") ?? "";
+    const severity = url.searchParams.get("severity") ?? "";
+    const filtered = utmEventsFixture().filter(
+      (row) =>
+        (!subtype || row.subtype === subtype) && (!severity || row.severity === severity),
+    );
+    return ok(filtered);
+  }),
+
+  http.get("*/api/v1/vpn/summary", () => ok(vpnSummaryFixture())),
+  http.get("*/api/v1/vpn/brute-force", () => ok(vpnBruteForceFixture())),
+  http.get("*/api/v1/vpn/events", ({ request }) => {
+    const url = new URL(request.url);
+    const subtype = url.searchParams.get("subtype") ?? "";
+    const action = url.searchParams.get("action") ?? "";
+    const user = url.searchParams.get("user") ?? "";
+    const filtered = vpnEventsFixture().filter(
+      (row) =>
+        (!subtype || row.subtype === subtype) &&
+        (!action || row.action === action) &&
+        (!user || row.user === user),
+    );
+    return ok(filtered);
+  }),
+
+  http.get("*/api/v1/sdwan/series", () => ok(sdwanSeriesFixture())),
+  http.get("*/api/v1/system/health", () => ok(healthFixture())),
+  http.get("*/api/v1/system/clock-skew", () => ok(clockSkewFixture())),
+
+  http.get("*/api/v1/alerts/rules", () => ok(alertRulesFixture())),
+  http.get("*/api/v1/admin/users", () => ok(adminUsersFixture())),
+  http.get("*/api/v1/admin/audit-log", ({ request }) => {
+    const url = new URL(request.url);
+    const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit") ?? "100") || 100));
+    return ok(auditLogFixture().slice(0, limit));
+  }),
+
+  /* ---- Phase 6 mutation defaults (tests override for payload assertions) ---- */
+  http.post("*/api/v1/metadata/sites", async ({ request }) =>
+    HttpResponse.json({ data: { id: 99, ...((await request.json()) as object) } }, { status: 201 }),
+  ),
+  http.put("*/api/v1/metadata/sites/:id", async ({ request }) =>
+    HttpResponse.json({ data: { id: 1, ...((await request.json()) as object) } }),
+  ),
+  http.delete("*/api/v1/metadata/sites/:id", () => new HttpResponse(null, { status: 204 })),
+  http.post("*/api/v1/metadata/ha-groups", async ({ request }) =>
+    HttpResponse.json({ data: { id: 99, ...((await request.json()) as object) } }, { status: 201 }),
+  ),
+  http.delete("*/api/v1/metadata/ha-groups/:id", () => new HttpResponse(null, { status: 204 })),
+  http.put("*/api/v1/metadata/devices", async ({ request }) =>
+    HttpResponse.json({ data: await request.json() }),
+  ),
+  http.delete("*/api/v1/metadata/devices", () => new HttpResponse(null, { status: 204 })),
+  http.put("*/api/v1/metadata/interfaces", async ({ request }) =>
+    HttpResponse.json({ data: await request.json() }),
+  ),
+  http.delete("*/api/v1/metadata/interfaces", () => new HttpResponse(null, { status: 204 })),
+  http.post("*/api/v1/alerts/rules", async ({ request }) =>
+    HttpResponse.json({ data: { id: 99, ...((await request.json()) as object) } }, { status: 201 }),
+  ),
+  http.put("*/api/v1/alerts/rules/:id", async ({ request }) =>
+    HttpResponse.json({ data: { id: 1, ...((await request.json()) as object) } }),
+  ),
+  http.delete("*/api/v1/alerts/rules/:id", () => new HttpResponse(null, { status: 204 })),
+  http.post("*/api/v1/admin/users", async ({ request }) => {
+    const body = (await request.json()) as Record<string, unknown>;
+    const safe = { ...body };
+    delete safe.password;
+    return HttpResponse.json(
+      { data: { id: 99, ...safe, created_at: "2026-12-18T08:00:00.000Z" } },
+      { status: 201 },
+    );
+  }),
+  http.put("*/api/v1/admin/users/:id", async ({ request }) => {
+    const body = (await request.json()) as Record<string, unknown>;
+    const safe = { ...body };
+    delete safe.password;
+    return HttpResponse.json({ data: { id: 1, ...safe } });
+  }),
+  http.delete("*/api/v1/admin/users/:id", () => new HttpResponse(null, { status: 204 })),
 ];
 
 export const server = setupServer(...handlers);
