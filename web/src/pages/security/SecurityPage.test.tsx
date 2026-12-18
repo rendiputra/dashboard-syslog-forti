@@ -16,6 +16,7 @@ import {
   utmSummaryFixture,
   utmTopDhostFixture,
 } from "@/test/msw/fixtures";
+import { formatUnmappedSummary } from "./security-utils";
 import { expectNoSeriousOrCriticalAxeViolations } from "@/test/a11y";
 
 vi.mock("@/components/charts/WorldChoropleth", async (importOriginal) => {
@@ -101,9 +102,14 @@ describe("SecurityPage", () => {
     ).toBeVisible();
     expect(await screen.findByText("37")).toBeVisible();
     expect(screen.getByText("19")).toBeVisible();
-    expect(screen.getByText("2 city points")).toBeVisible();
+    expect(screen.getByText("GeoIP city overlay")).toBeVisible();
+    expect(screen.getByText("Active")).toBeVisible();
+    expect(screen.getByText("2 city points from top public attack-source IPs.")).toBeVisible();
     expect(screen.getAllByText("All severities").length).toBeGreaterThan(0);
     expect(screen.getByText("Needs attention")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "About UTM severity and map scope" }),
+    ).not.toBeInTheDocument();
 
     const summary = screen.getByRole("region", { name: "UTM summary" });
     const summaryTable = await within(summary).findByRole("table", { name: "UTM summary" });
@@ -116,7 +122,8 @@ describe("SecurityPage", () => {
     ).toBeVisible();
     expect(within(map).getByRole("list", { name: "Top attack-origin city coordinates" })).toBeVisible();
     expect(within(map).getByText(/Amsterdam/)).toBeVisible();
-    expect(within(map).getByText(/Reserved \/ Unknown: Reserved \(3\)/)).toBeVisible();
+    expect(within(map).getByText("Unmapped / Reserved: 3")).toBeVisible();
+    expect(within(map).queryByText(/Reserved \/ Unknown: Reserved/i)).not.toBeInTheDocument();
     expect(within(map).queryByText(/aggregate across all devices/i)).not.toBeInTheDocument();
 
     await user.click(within(map).getByRole("button", { name: "View as table" }));
@@ -138,22 +145,35 @@ describe("SecurityPage", () => {
     ).toBeGreaterThan(0);
 
     const events = screen.getByRole("region", { name: "UTM events" });
-    expect(within(events).getByText(/apply filters to load utm events/i)).toBeVisible();
-    await user.type(within(events).getByLabelText("Subtype"), "ips");
+    const eventsTable = await within(events).findByRole("table", { name: "UTM events" });
+    expect(within(eventsTable).getByText("Apache Log4j RCE")).toBeVisible();
+    expect(within(eventsTable).getByText("phishing.example")).toBeVisible();
+
+    const subtypeTrigger = within(events).getByRole("combobox", { name: "Subtype" });
+    expect(subtypeTrigger).toHaveTextContent("All subtypes");
+    await user.click(subtypeTrigger);
+    expect(await screen.findByRole("option", { name: "ips" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "webfilter" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "virus" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "emailfilter" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "dos" })).toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: "ips" }));
     await user.click(within(events).getByLabelText("Severity"));
     await user.click(await screen.findByRole("option", { name: "Critical" }));
     await user.click(within(events).getByRole("button", { name: "Apply filters" }));
-    const eventsTable = await within(events).findByRole("table", { name: "UTM events" });
-    expect(within(eventsTable).getByText("Apache Log4j RCE")).toBeVisible();
-    expect(within(eventsTable).getByText(/CVE-2021-44228/)).toBeVisible();
-    expect(within(eventsTable).queryByText("phishing.example")).not.toBeInTheDocument();
+    const filteredTable = await within(events).findByRole("table", { name: "UTM events" });
+    expect(within(filteredTable).getByText("Apache Log4j RCE")).toBeVisible();
+    expect(within(filteredTable).getByText(/CVE-2021-44228/)).toBeVisible();
+    expect(within(filteredTable).queryByText("phishing.example")).not.toBeInTheDocument();
     await user.click(within(events).getByRole("button", { name: "Clear filters" }));
-    expect(within(events).getByText(/apply filters to load utm events/i)).toBeVisible();
+    const clearedTable = await within(events).findByRole("table", { name: "UTM events" });
+    expect(await within(clearedTable).findByText("phishing.example")).toBeVisible();
+    expect(within(events).getByRole("combobox", { name: "Subtype" })).toHaveTextContent("All subtypes");
 
     await expectNoSeriousOrCriticalAxeViolations(container);
   });
 
-  it("shows the GeoIP missing banner and honest device-filter scope note while keeping the country map", async () => {
+  it("shows the concise GeoIP missing banner while keeping the country map", async () => {
     server.use(
       http.get("*/api/v1/executive/overview", () =>
         HttpResponse.json({ data: overviewFixture({ geoip_city_available: false }) }),
@@ -170,8 +190,25 @@ describe("SecurityPage", () => {
     expect(within(map).getByText(/\.mmdb.*not installed/i)).toBeVisible();
     expect(within(map).queryByRole("list", { name: "Top attack-origin city coordinates" })).not.toBeInTheDocument();
     expect(within(map).getByRole("img", { name: "World choropleth map of threats by country" })).toBeVisible();
-    expect(within(map).getByText(/aggregate across all devices/i)).toBeVisible();
+    expect(within(map).queryByText(/aggregate across all devices/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Not installed")).toBeVisible();
     expect(screen.getByText("Country map only")).toBeVisible();
+  });
+
+  it("formats unmapped country summaries without duplicate Reserved / Unknown copy", () => {
+    expect(
+      formatUnmappedSummary([{ country_name: "Reserved", count: 394 }], 394),
+    ).toBe("Unmapped / Reserved: 394");
+    expect(
+      formatUnmappedSummary(
+        [
+          { country_name: "Reserved", count: 394 },
+          { country_name: "Atlantis", count: 2 },
+          { country_name: "", count: 1 },
+        ],
+        397,
+      ),
+    ).toBe("Unmapped / Reserved: 397 · Atlantis (2)");
   });
 
   it("hides engineer-only UTM events for the executive role", async () => {

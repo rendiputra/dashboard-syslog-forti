@@ -28,7 +28,7 @@ func LoadAPI() (*APIConfig, error) {
 		ListenAddr: envOr("API_LISTEN_ADDR", ":8080"),
 		CHDSN:      strings.TrimSpace(os.Getenv("CH_DSN")),
 		PGDSN:      envOr("PG_DSN", "postgres://fgt_app@postgres:5432/fgt_dashboard?sslmode=disable"),
-		GeoIPPath:  envOr("GEOIP_DB_PATH", "/data/geoip/GeoLite2-City.mmdb"),
+		GeoIPPath:  envFirst([]string{"GEOIP_CITY_DB", "GEOIP_DB_PATH"}, "/data/geoip/GeoLite2-City.mmdb"),
 		JWTSecret:  strings.TrimSpace(os.Getenv("JWT_SECRET")),
 		PProfAddr:  strings.TrimSpace(os.Getenv("PPROF_ADDR")),
 	}
@@ -45,6 +45,15 @@ func LoadAPI() (*APIConfig, error) {
 		return nil, err
 	}
 	return cfg, nil
+}
+
+func envFirst(keys []string, fallback string) string {
+	for _, key := range keys {
+		if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+			return value
+		}
+	}
+	return fallback
 }
 
 func (c *APIConfig) validate() error {

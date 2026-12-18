@@ -22,6 +22,12 @@ export interface ResolvedChartTokens {
   border: string;
   muted: string;
   mutedForeground: string;
+  accentHover: string;
+  textPrimary: string;
+  textSecondary: string;
+  warningBg: string;
+  warningBorder: string;
+  dangerFg: string;
   chart: ChartPalette;
 }
 
@@ -84,6 +90,12 @@ const SIMPLE_TOKEN_MAP = {
   border: "--border",
   muted: "--muted",
   mutedForeground: "--muted-foreground",
+  accentHover: "--accent-hover",
+  textPrimary: "--foreground",
+  textSecondary: "--muted-foreground",
+  warningBg: "--warning-bg",
+  warningBorder: "--warning-border",
+  dangerFg: "--danger-fg",
 } as const satisfies Record<Exclude<keyof ResolvedChartTokens, "chart">, string>;
 
 const SELECTOR_BY_MODE: Record<ChartThemeMode, string> = {

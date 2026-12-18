@@ -49,6 +49,27 @@ export function aggregateCountries(rows: UtmCountryRow[]): {
   };
 }
 
+export function formatUnmappedSummary(
+  rows: Array<{ country_name: string; count: number }>,
+  total: number,
+): string {
+  const base = `Unmapped / Reserved: ${formatNumber(total)}`;
+  const extras = new Map<string, number>();
+  for (const row of rows) {
+    const raw = (row.country_name ?? "").trim();
+    const normalized = raw.toLowerCase();
+    if (!raw || normalized === "reserved" || normalized === "unknown" || normalized === "reserved / unknown") {
+      continue;
+    }
+    extras.set(raw, (extras.get(raw) ?? 0) + row.count);
+  }
+  if (extras.size === 0) return base;
+  const detail = [...extras.entries()]
+    .map(([name, count]) => `${name} (${formatNumber(count)})`)
+    .join(" · ");
+  return `${base} · ${detail}`;
+}
+
 export function buildAttackPoints(rows: AttackMapRow[]): AttackPoint[] {
   return rows
     .filter((row) => row.city !== null)

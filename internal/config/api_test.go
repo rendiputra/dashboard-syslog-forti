@@ -10,7 +10,7 @@ import (
 func unsetAPIEnv(t *testing.T) {
 	t.Helper()
 	for _, k := range []string{
-		"API_LISTEN_ADDR", "CH_DSN", "PG_DSN", "GEOIP_DB_PATH", "JWT_SECRET",
+		"API_LISTEN_ADDR", "CH_DSN", "PG_DSN", "GEOIP_CITY_DB", "GEOIP_DB_PATH", "JWT_SECRET",
 		"CORS_ALLOWED_ORIGINS", "BOOTSTRAP_ADMIN_USER", "BOOTSTRAP_ADMIN_PASSWORD", "PPROF_ADDR",
 	} {
 		t.Setenv(k, "")
@@ -77,6 +77,17 @@ func TestLoadAPIBootstrapAndCORS(t *testing.T) {
 	assert.Equal(t, "rootadmin", cfg.BootstrapUser)
 	assert.Equal(t, "s3cret-bootstrap", cfg.BootstrapPassword)
 	assert.Equal(t, []string{"http://localhost:5173", "https://dash.internal"}, cfg.CORSOrigins)
+}
+
+func TestLoadAPIGeoIPCityDBPrecedence(t *testing.T) {
+	unsetAPIEnv(t)
+	t.Setenv("JWT_SECRET", "01234567890123456789012345678901")
+	t.Setenv("CH_DSN", "clickhouse://fgt_reader:x@h:9000/db")
+	t.Setenv("GEOIP_CITY_DB", "/geoip/dbip-city-lite-2026-12.mmdb")
+	t.Setenv("GEOIP_DB_PATH", "/legacy/GeoLite2-City.mmdb")
+	cfg, err := LoadAPI()
+	require.NoError(t, err)
+	assert.Equal(t, "/geoip/dbip-city-lite-2026-12.mmdb", cfg.GeoIPPath)
 }
 
 func TestLoadAPIJWTExactly32OK(t *testing.T) {

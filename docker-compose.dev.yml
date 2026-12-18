@@ -21,6 +21,7 @@ services:
       BOOTSTRAP_ADMIN_USER: "${BOOTSTRAP_ADMIN_USER:-}"
       BOOTSTRAP_ADMIN_PASSWORD: "${BOOTSTRAP_ADMIN_PASSWORD:-}"
       CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-http://localhost:5173}"
+      GEOIP_CITY_DB: "${GEOIP_CITY_DB:-/data/geoip/GeoLite2-City.mmdb}"
 
   fgt-web:
     # Reset total mapping port base (80:8080) agar tidak mengikat port istimewa di macOS.

@@ -9,7 +9,6 @@ import {
   useUtmTopDhost,
 } from "@/lib/api/moduleQueries";
 import { formatNumber } from "@/lib/format";
-import { InfoTooltip } from "@/components/primitives/InfoTooltip";
 import { KpiCard } from "@/components/primitives/KpiCard";
 import { PageHeader } from "@/components/primitives/PageHeader";
 import { SummaryPanel } from "./components/SummaryPanel";
@@ -57,20 +56,14 @@ export function SecurityPage() {
     : overview.isError
       ? "—"
       : geoipAvailable
-        ? `${formatNumber(attackPoints.length)} city points`
-        : "Unavailable";
+        ? "Active"
+        : "Not installed";
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Security & UTM"
         subtitle="Unified threat events by subtype, severity, source country, blocked domain, and event-level detail for the selected range."
-        metadata={
-          <InfoTooltip
-            label="About UTM severity and map scope"
-            content="UTM severity follows the FortiGate event scale: critical, high, medium, low, and info. Country and attack-map panels aggregate source geography from UTM events."
-          />
-        }
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -93,25 +86,29 @@ export function SecurityPage() {
         <KpiCard
           title="Countries observed"
           value={formatNumber(choropleth.length)}
-          description={`${formatNumber(reservedTotal)} events classified as Reserved / Unknown`}
+          description={
+            reservedTotal > 0
+              ? `${formatNumber(reservedTotal)} events are unmapped or reserved.`
+              : "All events mapped to a country."
+          }
           status={choropleth.length > 0 ? "info" : "neutral"}
           statusLabel={choropleth.length > 0 ? "GeoIP mapped" : "No data"}
           isLoading={countries.isPending}
         />
         <KpiCard
-          title="GeoIP city coverage"
+          title="GeoIP city overlay"
           value={geoipValue}
           description={
             geoipAvailable
-              ? "City coordinates are shown for top public attack-source IPs."
-              : "Install the GeoIP City .mmdb database to show city coordinates; the country map still works."
+              ? "City coordinates for public attack-source IPs."
+              : "Add a GeoIP City .mmdb database on the API server."
           }
           status={overview.isPending || overview.isError ? "neutral" : geoipAvailable ? "ok" : "warning"}
           statusLabel={
             overview.isPending || overview.isError
               ? "Checking"
               : geoipAvailable
-                ? "City database installed"
+                ? "City overlay on"
                 : "Country map only"
           }
           isLoading={overview.isPending}
@@ -135,7 +132,7 @@ export function SecurityPage() {
       </div>
 
       {canEvents ? (
-        <UtmEventsPanel />
+        <UtmEventsPanel summaryRows={summaryRows} />
       ) : (
         <p className="text-sm text-muted-foreground text-pretty" role="note">
           Detailed UTM events are available to network engineers and administrators. Summary

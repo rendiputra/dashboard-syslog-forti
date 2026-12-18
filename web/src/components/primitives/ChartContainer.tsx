@@ -15,6 +15,8 @@ interface ChartContainerProps {
   ariaLabel?: string;
   /** Which ECharts registrations this chart needs (default base). */
   kind?: ChartKind;
+  /** Increment to re-apply the current option with notMerge (resets zoom/pan state). */
+  resetKey?: number;
 }
 
 /**
@@ -27,10 +29,12 @@ export function ChartContainer({
   className,
   ariaLabel,
   kind = "base",
+  resetKey,
 }: ChartContainerProps) {
   const ref = useRef<HTMLDivElement>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
   const optionRef = useRef(option);
+  const lastResetKeyRef = useRef(resetKey);
   const { theme } = useTheme();
 
   useEffect(() => {
@@ -67,6 +71,12 @@ export function ChartContainer({
   useEffect(() => {
     chartRef.current?.setOption(option);
   }, [option]);
+
+  useEffect(() => {
+    if (resetKey === undefined || lastResetKeyRef.current === resetKey) return;
+    lastResetKeyRef.current = resetKey;
+    chartRef.current?.setOption(optionRef.current, { notMerge: true });
+  }, [resetKey]);
 
   return (
     <div

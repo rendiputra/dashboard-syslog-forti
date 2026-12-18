@@ -1,5 +1,10 @@
 package geoip
 
+import (
+	"sort"
+	"strings"
+)
+
 // countryByName: peta statis FortiOS Country Name -> ISO 3166-1 alpha-2/alpha-3.
 // Di-generate dari daftar standar ISO; alias khas FortiOS ada di geoip.go.
 var countryByName = map[string]Country{
@@ -53,6 +58,7 @@ var countryByName = map[string]Country{
 	"Comoros":                                {Name: "Comoros", ISO2: "KM", ISO3: "COM", Handled: true},
 	"Congo":                                  {Name: "Congo", ISO2: "CG", ISO3: "COG", Handled: true},
 	"Congo, Democratic Republic of the":      {Name: "Congo, Democratic Republic of the", ISO2: "CD", ISO3: "COD", Handled: true},
+	"Côte d'Ivoire":                          {Name: "Côte d'Ivoire", ISO2: "CI", ISO3: "CIV", Handled: true},
 	"Cook Islands":                           {Name: "Cook Islands", ISO2: "CK", ISO3: "COK", Handled: true},
 	"Costa Rica":                             {Name: "Costa Rica", ISO2: "CR", ISO3: "CRI", Handled: true},
 	"Croatia":                                {Name: "Croatia", ISO2: "HR", ISO3: "HRV", Handled: true},
@@ -255,4 +261,36 @@ var countryByName = map[string]Country{
 	"Sint Maarten":                         {Name: "Sint Maarten", ISO2: "SX", ISO3: "SXM", Handled: true},
 	"South Korea":                          {Name: "South Korea", ISO2: "KR", ISO3: "KOR", Handled: true},
 	"North Korea":                          {Name: "North Korea", ISO2: "KP", ISO3: "PRK", Handled: true},
+}
+
+var (
+	countryByISO2      = map[string]Country{}
+	countryByISO3      = map[string]Country{}
+	countryByLowerName = map[string]Country{}
+)
+
+func init() {
+	names := make([]string, 0, len(countryByName))
+	for name := range countryByName {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		c := countryByName[name]
+		if c.ISO2 != "" {
+			key := strings.ToUpper(c.ISO2)
+			if _, exists := countryByISO2[key]; !exists {
+				countryByISO2[key] = c
+			}
+		}
+		if c.ISO3 != "" {
+			key := strings.ToUpper(c.ISO3)
+			if _, exists := countryByISO3[key]; !exists {
+				countryByISO3[key] = c
+			}
+		}
+		if _, exists := countryByLowerName[normalizeCountryKey(name)]; !exists {
+			countryByLowerName[normalizeCountryKey(name)] = c
+		}
+	}
 }

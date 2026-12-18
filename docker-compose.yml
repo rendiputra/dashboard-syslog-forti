@@ -124,9 +124,9 @@ services:
       CH_DSN: "clickhouse://fgt_reader:${CH_READER_PASSWORD}@clickhouse:9000/fortigate_syslog?compress=lz4"
       PG_DSN: "postgres://fgt_app:${PG_PASSWORD}@postgres:5432/fgt_dashboard?sslmode=disable"
       JWT_SECRET: ${JWT_SECRET:-}
-      GEOIP_DB_PATH: "/data/geoip/GeoLite2-City.mmdb"
+      GEOIP_CITY_DB: "${GEOIP_CITY_DB:-/data/geoip/GeoLite2-City.mmdb}"
     volumes:
-      - geoip_data:/data/geoip:ro
+      - ./geoip:/data/geoip:ro
     networks:
       - fgt_net
 
@@ -160,7 +160,6 @@ volumes:
   ch_data:
   ch_logs:
   pg_data:
-  geoip_data:
 
 networks:
   fgt_net:

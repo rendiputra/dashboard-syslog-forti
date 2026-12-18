@@ -372,6 +372,56 @@ func UTMListSQL(f Filter) string {
 		strings.TrimSpace(where), ClampRawLimit(f.Limit), off)
 }
 
+// UTMTopDhostSQL mengembalikan query + args terparameter untuk top blocked domains.
+// Domain kosong dikecualikan agar event IPS tanpa domain tidak muncul sebagai "-".
+func UTMTopDhostSQL(f Filter) (string, []any) {
+	var args []any
+	where := condTime("ts", f, &args) + condDevVD(f, &args)
+	where += " AND dhost != ''"
+	args = append(args, ClampTopLimit(f.Limit))
+	q := fmt.Sprintf(`SELECT dhost, category, severity, count() AS cnt FROM fgt_utm_events
+		WHERE %s GROUP BY dhost, category, severity ORDER BY cnt DESC LIMIT ?`, strings.TrimSpace(where))
+	return q, args
+}
+
+// UTMCountriesSQL mengembalikan query + args terparameter untuk agregasi negara sumber UTM.
+func UTMCountriesSQL(f Filter) (string, []any) {
+	var args []any
+	where := condTime("ts", f, &args) + condDevVD(f, &args)
+	q := fmt.Sprintf(`SELECT srccountry, count() AS cnt FROM fgt_utm_events
+		WHERE %s GROUP BY srccountry ORDER BY cnt DESC`, strings.TrimSpace(where))
+	return q, args
+}
+
+// UTMCountryIPsSQL mengambil breakdown srcip untuk label negara yang belum terpetakan
+// agar handler dapat fallback ke GeoIP City .mmdb.
+func UTMCountryIPsSQL(f Filter, countryNames []string) (string, []any) {
+	var args []any
+	where := condTime("ts", f, &args) + condDevVD(f, &args)
+	if len(countryNames) > 0 {
+		placeholders := make([]string, len(countryNames))
+		for i, name := range countryNames {
+			placeholders[i] = "?"
+			args = append(args, name)
+		}
+		where += " AND srccountry IN (" + strings.Join(placeholders, ", ") + ")"
+	}
+	args = append(args, 5000)
+	q := fmt.Sprintf(`SELECT srccountry, srcip, count() AS cnt FROM fgt_utm_events
+		WHERE %s GROUP BY srccountry, srcip ORDER BY cnt DESC LIMIT ?`, strings.TrimSpace(where))
+	return q, args
+}
+
+// UTMAttackMapSQL mengembalikan query + args terparameter untuk top source IP UTM.
+func UTMAttackMapSQL(f Filter) (string, []any) {
+	var args []any
+	where := condTime("ts", f, &args) + condDevVD(f, &args)
+	args = append(args, ClampTopLimit(f.Limit))
+	q := fmt.Sprintf(`SELECT srcip, count() AS cnt FROM fgt_utm_events
+		WHERE %s GROUP BY srcip ORDER BY cnt DESC LIMIT ?`, strings.TrimSpace(where))
+	return q, args
+}
+
 // --- Modul 3: VPN ---
 
 func VPNSummarySQL(f Filter) string {

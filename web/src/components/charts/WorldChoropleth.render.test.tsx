@@ -5,10 +5,14 @@ import { ThemeProvider, useTheme } from "@/providers/ThemeProvider";
 import {
   WorldChoropleth,
   buildChoroplethTableData,
+  formatCountryTooltip,
+  formatWorldTooltip,
   resetWorldChoroplethCache,
   type ChoroplethDatum,
+  type WorldTooltipParams,
 } from "./WorldChoropleth";
 import type { WorldFeatureCollection } from "./worldMap";
+import { resolveChartTokens } from "@/lib/charts/theme";
 import { expectNoSeriousOrCriticalAxeViolations } from "@/test/a11y";
 
 const featureCollection: WorldFeatureCollection = {
@@ -142,6 +146,152 @@ describe("WorldChoropleth (render, theme, errors, table)", () => {
       await screen.findByRole("img", { name: "World choropleth map of threats by country" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Unable to load the world map")).not.toBeInTheDocument();
+  });
+
+  it("binds map and scatter series to one geo component with token hover accents and accessible visualMap", async () => {
+    render(
+      <ThemeProvider>
+        <WorldChoropleth
+          data={DATA}
+          points={[{ name: "203.0.113.20 — Amsterdam, Netherlands", value: [4.9, 52.37, 12] }]}
+        />
+      </ThemeProvider>,
+    );
+    await screen.findByRole("img", { name: "World choropleth map of threats by country" });
+    await waitFor(() => expect(mocks.chart.setOption).toHaveBeenCalled());
+    const option = mocks.chart.setOption.mock.calls.at(-1)?.[0] as {
+      geo: {
+        map: string;
+        roam: boolean;
+        scaleLimit: { min: number; max: number };
+        layoutCenter: [string, string];
+        layoutSize: string;
+        emphasis: {
+          label: { show: boolean };
+          itemStyle: { areaColor: string; borderColor: string; borderWidth: number };
+        };
+        select: { disabled: boolean };
+      };
+      series: Array<Record<string, unknown>>;
+      visualMap: {
+        show: boolean;
+        textStyle: { color: string };
+        inRange: { color: string[] };
+        max: number;
+      };
+      tooltip: { formatter: (params: WorldTooltipParams | WorldTooltipParams[]) => string };
+    };
+    const tokens = resolveChartTokens("light");
+
+    expect(option.geo).toMatchObject({
+      map: "world",
+      roam: true,
+      scaleLimit: { min: 1, max: 8 },
+      layoutCenter: ["50%", "52%"],
+      layoutSize: "100%",
+      select: { disabled: true },
+    });
+    expect(option.geo.emphasis).toEqual({
+      label: { show: false },
+      itemStyle: {
+        areaColor: tokens.accentHover,
+        borderColor: tokens.textPrimary,
+        borderWidth: 1,
+      },
+    });
+
+    const mapSeries = option.series.find((item) => item.type === "map");
+    expect(mapSeries).toBeDefined();
+    expect(mapSeries?.geoIndex).toBe(0);
+    expect(mapSeries?.map).toBeUndefined();
+    expect(mapSeries?.roam).toBeUndefined();
+    expect(mapSeries?.select).toEqual({ disabled: true });
+    expect(mapSeries?.emphasis).toEqual(option.geo.emphasis);
+
+    const scatter = option.series.find((item) => item.type === "effectScatter");
+    expect(scatter).toBeDefined();
+    expect(scatter?.coordinateSystem).toBe("geo");
+    expect(scatter?.geoIndex).toBe(0);
+
+    expect(option.visualMap.show).toBe(true);
+    expect(option.visualMap.textStyle.color).toBe(tokens.textPrimary);
+    expect(option.visualMap.inRange.color).toEqual([
+      tokens.warningBg,
+      tokens.warningBorder,
+      tokens.dangerFg,
+    ]);
+
+    expect(
+      option.tooltip.formatter({
+        seriesType: "map",
+        name: "BRA",
+        value: 0,
+        data: { iso3: "BRA", displayName: "Brazil", value: 0 },
+      }),
+    ).toBe("Brazil (BRA): 0 events");
+    expect(
+      option.tooltip.formatter({
+        seriesType: "map",
+        name: "RUS",
+        value: 198,
+        data: { iso3: "RUS", displayName: "Russia", value: 198 },
+      }),
+    ).toBe("Russia (RUS): 198 events");
+    expect(
+      option.tooltip.formatter({
+        seriesType: "effectScatter",
+        name: "203.0.113.20 — Amsterdam, Netherlands",
+        value: [4.9, 52.37, 12],
+      }),
+    ).toBe("203.0.113.20 — Amsterdam, Netherlands: 12 events");
+  });
+
+  it("hides the visualMap ramp when all mapped counts are zero", async () => {
+    render(
+      <ThemeProvider>
+        <WorldChoropleth data={[{ iso3: "IDN", name: "Indonesia", value: 0 }]} />
+      </ThemeProvider>,
+    );
+    await screen.findByRole("img", { name: "World choropleth map of threats by country" });
+    await waitFor(() => expect(mocks.chart.setOption).toHaveBeenCalled());
+    const option = mocks.chart.setOption.mock.calls.at(-1)?.[0] as {
+      visualMap: { show: boolean; max: number };
+    };
+    expect(option.visualMap.show).toBe(false);
+    expect(option.visualMap.max).toBe(1);
+  });
+
+  it("offers an accessible Reset view control that resets the chart option", async () => {
+    const user = userEvent.setup();
+    render(
+      <ThemeProvider>
+        <WorldChoropleth data={DATA} />
+      </ThemeProvider>,
+    );
+    await screen.findByRole("img", { name: "World choropleth map of threats by country" });
+    await waitFor(() => expect(mocks.chart.setOption).toHaveBeenCalled());
+    const resetButton = screen.getByRole("button", { name: "Reset view" });
+    expect(resetButton).toHaveClass("min-h-11");
+    await user.click(resetButton);
+    await waitFor(() =>
+      expect(mocks.chart.setOption).toHaveBeenLastCalledWith(
+        expect.objectContaining({ geo: expect.any(Object) }),
+        { notMerge: true },
+      ),
+    );
+  });
+
+  it("formats readable country tooltips without raw ISO-3 dashes", () => {
+    expect(formatCountryTooltip("BRA", 0, "Brazil")).toBe("Brazil (BRA): 0 events");
+    expect(formatWorldTooltip({ seriesType: "map", name: "BRA", value: 0 })).toBe(
+      "Brazil (BRA): 0 events",
+    );
+    expect(
+      formatWorldTooltip({ seriesType: "map", name: "RUS", value: 198 }),
+    ).toBe("Russia (RUS): 198 events");
+    expect(formatWorldTooltip({ seriesType: "map", name: "IDN", value: 30 })).toBe(
+      "Indonesia (IDN): 30 events",
+    );
   });
 
   it("updates concrete colors on theme switch and has no serious axe violations", async () => {

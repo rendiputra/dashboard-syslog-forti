@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"sort"
 	"time"
 
 	"dashboard-syslogd-forti/internal/api/auth"
@@ -73,9 +74,8 @@ func (s *Server) handleUTMTopDhost(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusServiceUnavailable, "internal", "ClickHouse tidak terhubung")
 		return
 	}
-	q := `SELECT dhost, category, severity, count() AS cnt FROM fgt_utm_events
-		WHERE ts >= ? AND ts < ? GROUP BY dhost, category, severity ORDER BY cnt DESC LIMIT ?`
-	rows, err := s.deps.CH.Query(ctx, q, f.From, f.To, chstate.ClampTopLimit(f.Limit))
+	q, args := chstate.UTMTopDhostSQL(f)
+	rows, err := s.deps.CH.Query(ctx, q, args...)
 	if err != nil {
 		writeCHErr(w, err)
 		return
@@ -117,14 +117,42 @@ func (s *Server) handleUTMCountries(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusServiceUnavailable, "internal", "ClickHouse tidak terhubung")
 		return
 	}
-	q := `SELECT srccountry, count() AS cnt FROM fgt_utm_events
-		WHERE ts >= ? AND ts < ? GROUP BY srccountry ORDER BY cnt DESC`
-	rows, err := s.deps.CH.Query(ctx, q, f.From, f.To)
+	q, args := chstate.UTMCountriesSQL(f)
+	rows, err := s.deps.CH.Query(ctx, q, args...)
 	if err != nil {
 		writeCHErr(w, err)
 		return
 	}
-	defer rows.Close()
+	type rawCountry struct {
+		name  string
+		count uint64
+	}
+	var raw []rawCountry
+	unmappedNames := map[string]bool{}
+	var unmappedOrder []string
+	for rows.Next() {
+		var name string
+		var cnt uint64
+		if err := rows.Scan(&name, &cnt); err != nil {
+			rows.Close()
+			writeCHErr(w, err)
+			return
+		}
+		raw = append(raw, rawCountry{name: name, count: cnt})
+		if c := geoip.LookupCountry(name); c.ISO2 == "" {
+			if !unmappedNames[name] {
+				unmappedNames[name] = true
+				unmappedOrder = append(unmappedOrder, name)
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		writeCHErr(w, err)
+		return
+	}
+	rows.Close()
+
 	type row struct {
 		CountryName string  `json:"country_name"`
 		ISO2        *string `json:"iso2"`
@@ -132,24 +160,82 @@ func (s *Server) handleUTMCountries(w http.ResponseWriter, r *http.Request) {
 		Handled     bool    `json:"handled"`
 		Count       uint64  `json:"count"`
 	}
-	var out []row
-	for rows.Next() {
-		var name string
-		var cnt uint64
-		if err := rows.Scan(&name, &cnt); err != nil {
-			writeCHErr(w, err)
-			return
-		}
+	lookupRow := func(name string, cnt uint64) row {
 		c := geoip.LookupCountry(name)
 		rw := row{CountryName: name, Handled: c.Handled, Count: cnt}
 		if c.ISO2 != "" {
 			rw.ISO2, rw.ISO3 = &c.ISO2, &c.ISO3
 		}
-		out = append(out, rw)
+		return rw
 	}
-	if out == nil {
-		out = []row{}
+	mapped := map[string]row{}
+	addRow := func(rw row) {
+		key := rw.CountryName
+		if rw.ISO3 != nil {
+			key = *rw.ISO3
+		} else {
+			key = "unmapped:" + rw.CountryName
+		}
+		if existing, ok := mapped[key]; ok {
+			existing.Count += rw.Count
+			mapped[key] = existing
+		} else {
+			mapped[key] = rw
+		}
 	}
+
+	cityAvailable := s.deps.City != nil && s.deps.City.Available()
+	if cityAvailable && len(unmappedOrder) > 0 {
+		// GeoIP City fallback by srcip for unmapped source-country labels.
+		ipq, ipArgs := chstate.UTMCountryIPsSQL(f, unmappedOrder)
+		ipRows, ipErr := s.deps.CH.Query(ctx, ipq, ipArgs...)
+		if ipErr == nil {
+			for ipRows.Next() {
+				var country string
+				var ip net.IP
+				var cnt uint64
+				if err := ipRows.Scan(&country, &ip, &cnt); err != nil {
+					break
+				}
+				resolvedName := country
+				if hit := cityFor(s, ip.String()); hit != nil {
+					resolvedLabel := hit.Country
+					if resolvedLabel == "" {
+						resolvedLabel = hit.ISO2
+					}
+					if resolvedLabel != "" {
+						resolvedName = resolvedLabel
+					}
+				}
+				addRow(lookupRow(resolvedName, cnt))
+			}
+			ipRows.Close()
+			for _, item := range raw {
+				if geoip.LookupCountry(item.name).ISO2 != "" {
+					addRow(lookupRow(item.name, item.count))
+				}
+			}
+		} else {
+			for _, item := range raw {
+				addRow(lookupRow(item.name, item.count))
+			}
+		}
+	} else {
+		for _, item := range raw {
+			addRow(lookupRow(item.name, item.count))
+		}
+	}
+
+	out := make([]row, 0, len(mapped))
+	for _, item := range mapped {
+		out = append(out, item)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Count != out[j].Count {
+			return out[i].Count > out[j].Count
+		}
+		return out[i].CountryName < out[j].CountryName
+	})
 	auth.WriteJSON(w, http.StatusOK, out, metaOf(f))
 }
 
@@ -168,9 +254,8 @@ func (s *Server) handleUTMAttackMap(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusServiceUnavailable, "internal", "ClickHouse tidak terhubung")
 		return
 	}
-	q := `SELECT srcip, count() AS cnt FROM fgt_utm_events
-		WHERE ts >= ? AND ts < ? GROUP BY srcip ORDER BY cnt DESC LIMIT ?`
-	rows, err := s.deps.CH.Query(ctx, q, f.From, f.To, chstate.ClampTopLimit(f.Limit))
+	q, args := chstate.UTMAttackMapSQL(f)
+	rows, err := s.deps.CH.Query(ctx, q, args...)
 	if err != nil {
 		writeCHErr(w, err)
 		return
@@ -190,7 +275,8 @@ func (s *Server) handleUTMAttackMap(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		rw := row{SrcIP: ip.String(), Count: cnt}
-		if addr, err := netip.ParseAddr(rw.SrcIP); err == nil && !addr.IsPrivate() && !addr.IsLoopback() {
+		if addr, err := netip.ParseAddr(rw.SrcIP); err == nil &&
+			addr.IsGlobalUnicast() && !addr.IsPrivate() {
 			rw.City = cityFor(s, addr.String())
 		}
 		out = append(out, rw)

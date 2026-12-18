@@ -9,3 +9,5 @@ web/playwright-report/
 web/*.tsbuildinfo
 
 artifacts/
+*.mmdb
+/geoip/

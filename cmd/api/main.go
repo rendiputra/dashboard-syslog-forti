@@ -63,8 +63,15 @@ func run() error {
 
 	city, cityOK := geoip.OpenCity(cfg.GeoIPPath)
 	if !cityOK {
-		slog.Warn("GeoIP city tidak tersedia (file absen/rusak); koordinat akan null, country ISO tetap jalan",
-			"path", cfg.GeoIPPath)
+		slog.Warn("GeoIP city database unavailable; city coordinates akan null, country ISO tetap jalan",
+			"geoip_city_available", false,
+			"expected_path", cfg.GeoIPPath)
+	} else {
+		slog.Info("GeoIP city database ready",
+			"geoip_city_available", true,
+			"path", city.Path(),
+			"database_type", city.DatabaseType(),
+			"build_time", city.BuildEpoch().Format(time.RFC3339))
 	}
 	defer city.Close()
 

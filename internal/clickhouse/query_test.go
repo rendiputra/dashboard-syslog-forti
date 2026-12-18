@@ -35,6 +35,10 @@ func TestNoFinalInAnySQL(t *testing.T) {
 		HealthSeriesSQL(f), ClockSkewSQL(f), ConfigAuditListSQL(f), ConfigAuditDetailSQL(),
 		ExecutiveBandwidthSQL(f), DimDevicesSQL(), DimPoliciesSQL(),
 	}
+	topDhostSQL, _ := UTMTopDhostSQL(f)
+	countriesSQL, _ := UTMCountriesSQL(f)
+	attackMapSQL, _ := UTMAttackMapSQL(f)
+	queries = append(queries, topDhostSQL, countriesSQL, attackMapSQL)
 	for _, q := range queries {
 		assert.NotContains(t, strings.ToUpper(q), " FINAL", "query mengandung FINAL: %s", q)
 		// Nilai filter tes (devid FG01) tidak boleh muncul sebagai literal SQL terinterpolasi.
@@ -71,6 +75,37 @@ func TestEngineCorrectAggregations(t *testing.T) {
 // batas atas harus inklusif (<=). Dengan "< toDate(to)" hari terakhir jendela
 // (termasuk hari berjalan) selalu terpotong dan Lacak Endpoint tampak kosong
 // padahal data ada — terbukti di VM: "<" kosong, "<=" mengembalikan baris.
+func TestUTMSecuritySQLBuilders(t *testing.T) {
+	t.Parallel()
+	from := time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC)
+	f := Filter{From: from, To: from.Add(time.Hour), DevID: "FG01", VD: "root", Limit: 10}
+
+	topQ, topArgs := UTMTopDhostSQL(f)
+	assert.Contains(t, topQ, "dhost != ''")
+	assert.Contains(t, topQ, "devid = ?")
+	assert.Contains(t, topQ, "vd = ?")
+	assert.NotContains(t, strings.ToUpper(topQ), " FINAL")
+	assert.Equal(t, strings.Count(topQ, "?"), len(topArgs))
+	assert.NotContains(t, topQ, "'FG01'")
+
+	countriesQ, countriesArgs := UTMCountriesSQL(f)
+	assert.Contains(t, countriesQ, "devid = ?")
+	assert.Contains(t, countriesQ, "vd = ?")
+	assert.NotContains(t, countriesQ, "'FG01'")
+	assert.Equal(t, strings.Count(countriesQ, "?"), len(countriesArgs))
+
+	ipsQ, ipsArgs := UTMCountryIPsSQL(f, []string{"Reserved", "RU"})
+	assert.Contains(t, ipsQ, "srccountry IN (?, ?)")
+	assert.Contains(t, ipsQ, "devid = ?")
+	assert.Equal(t, strings.Count(ipsQ, "?"), len(ipsArgs))
+
+	attackQ, attackArgs := UTMAttackMapSQL(f)
+	assert.Contains(t, attackQ, "devid = ?")
+	assert.Contains(t, attackQ, "LIMIT ?")
+	assert.NotContains(t, attackQ, "'FG01'")
+	assert.Equal(t, strings.Count(attackQ, "?"), len(attackArgs))
+}
+
 func TestEndpointTraceIncludesLastDay(t *testing.T) {
 	t.Parallel()
 	from := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)

@@ -225,7 +225,7 @@ async function fulfillJson(route: Route, data: unknown, status = 200) {
   });
 }
 
-async function mockApi(page: Page) {
+async function mockApi(page: Page, options: { geoipAvailable?: boolean } = {}) {
   const state = {
     sites: sites(),
     haGroups: haGroups(),
@@ -275,7 +275,9 @@ async function mockApi(page: Page) {
       const wanOnly = url.searchParams.get("wan_only") === "true";
       return fulfillJson(route, state.interfaces.filter((item) => !wanOnly || item.is_wan));
     }
-    if (path === "/executive/overview") return fulfillJson(route, overview());
+    if (path === "/executive/overview") {
+      return fulfillJson(route, { ...overview(), geoip_city_available: options.geoipAvailable ?? true });
+    }
 
     if (path === "/security/summary") return fulfillJson(route, securitySummary());
     if (path === "/security/top-dhost") return fulfillJson(route, utmTopDhost());
@@ -595,6 +597,19 @@ test.describe("ops and admin responsive, view modes and console health", () => {
     await expect(securityTable.getByText(/Amsterdam/)).toBeVisible();
     await securityMap.getByRole("button", { name: "View as chart" }).click();
     await expect(securityMap.getByRole("img", { name: "World choropleth map of threats by country" })).toBeVisible();
+    await expect(securityMap.getByRole("button", { name: "Reset view" })).toBeVisible();
+
+    const events = page.getByRole("region", { name: "UTM events" });
+    const eventsTable = events.getByRole("table", { name: "UTM events" });
+    await expect(eventsTable).toBeVisible();
+    await expect(eventsTable.getByText("Apache Log4j RCE")).toBeVisible();
+    const subtypeTrigger = events.getByRole("combobox", { name: "Subtype" });
+    await expect(subtypeTrigger).toContainText("All subtypes");
+    await subtypeTrigger.click();
+    await expect(page.getByRole("option", { name: "ips", exact: true })).toBeVisible();
+    await expect(page.getByRole("option", { name: "webfilter", exact: true })).toBeVisible();
+    await expect(page.getByRole("option", { name: "virus", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
 
     await page.goto("/sdwan?range=6h&view=eng");
     const sla = page.getByRole("region", { name: "SD-WAN SLA chart" });
@@ -622,6 +637,27 @@ test.describe("ops and admin responsive, view modes and console health", () => {
     await expect(
       trend.getByRole("img", { name: /Device health time series for CPU, memory, disk, sessions, and CPS/i }),
     ).toBeVisible();
+  });
+
+  test("security GeoIP unavailable state stays concise and keeps the country map", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await setAuthedSession(page);
+    await mockApi(page, { geoipAvailable: false });
+    await page.goto("/security?range=6h");
+    await expect(page.getByRole("heading", { level: 1, name: "Security & UTM" })).toBeVisible();
+    await expect(page.getByText("Not installed", { exact: true })).toBeVisible();
+    await expect(page.getByText("Country map only", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "About UTM severity and map scope" }),
+    ).toHaveCount(0);
+    const map = page.getByRole("region", { name: "Threat map" });
+    await expect(map.getByText("GeoIP City unavailable")).toBeVisible();
+    await expect(map.getByText(/\.mmdb.*not installed/i)).toBeVisible();
+    await expect(map.getByRole("img", { name: "World choropleth map of threats by country" })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(map.getByRole("button", { name: "Reset view" })).toBeVisible();
+    await expect(map.getByText(/aggregate across all devices/i)).toHaveCount(0);
   });
 
   test("alerts, metadata, and users CRUD dialogs show toasts and complete mutations", async ({ page }) => {

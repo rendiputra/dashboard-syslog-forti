@@ -13,6 +13,7 @@ import {
   type ChoroplethDatum,
 } from "@/components/charts/WorldChoropleth";
 import { emptyGuidance } from "@/lib/empty-guidance";
+import { formatUnmappedSummary } from "../security-utils";
 
 interface SecurityMapPanelProps {
   filters: GlobalFilters;
@@ -51,7 +52,7 @@ export function SecurityMapPanel({
   const geoipKnown = overview.isSuccess;
   const geoipAvailable = overview.data?.geoip_city_available === true;
   const cityRows = (attackMap.data ?? []).filter((row) => row.city !== null).slice(0, 5);
-  const filterScoped = Boolean(filters.devid || filters.vd);
+  const reservedTotal = reservedRows.reduce((total, row) => total + row.count, 0);
   const retry = () => {
     void countries.refetch();
     void attackMap.refetch();
@@ -83,20 +84,18 @@ export function SecurityMapPanel({
           {geoipKnown && !geoipAvailable ? (
             <div
               role="status"
-              className="flex flex-col gap-2 rounded-lg border border-warning-border bg-warning-bg px-4 py-3 text-sm text-warning-fg sm:flex-row sm:items-start"
+              className="flex items-center gap-2 rounded-lg border border-warning-border bg-warning-bg px-4 py-3 text-sm text-warning-fg"
             >
               <StatusBadge status="warning" label="GeoIP City unavailable" />
-              <p className="min-w-0 text-pretty">
-                The GeoIP City (.mmdb) database is not installed on the server, so attack-origin
-                city coordinates are hidden. The country choropleth remains fully functional.
-              </p>
+              <span className="min-w-0 text-pretty">
+                GeoIP City database (.mmdb) not installed — country map only.
+              </span>
             </div>
           ) : null}
           {geoipKnown && geoipAvailable ? (
             <div className="space-y-2">
               <p className="text-xs text-muted-foreground text-pretty">
-                {formatNumber(attackPoints.length)} city coordinate points from the top{" "}
-                {formatNumber(attackMap.data?.length ?? 0)} public source IPs.
+                {formatNumber(attackPoints.length)} city points from top public attack-source IPs.
               </p>
               {cityRows.length > 0 ? (
                 <ol
@@ -118,27 +117,13 @@ export function SecurityMapPanel({
               ) : null}
             </div>
           ) : null}
-          {filterScoped ? (
-            <p className="text-xs text-muted-foreground text-pretty" role="note">
-              Device and VDOM filters do not apply to the country and attack-map endpoints; both
-              currently aggregate across all devices for the selected time range.
-            </p>
-          ) : null}
           <WorldChoropleth
             data={choropleth}
             points={geoipAvailable ? attackPoints : []}
             height={360}
           />
           <p className="text-xs text-muted-foreground text-pretty" role="note">
-            Reserved / Unknown:{" "}
-            {reservedRows.length > 0
-              ? reservedRows
-                  .map(
-                    (row) =>
-                      `${row.country_name || "Reserved / Unknown"} (${formatNumber(row.count)})`,
-                  )
-                  .join(" · ")
-              : "0 events"}
+            {formatUnmappedSummary(reservedRows, reservedTotal)}
           </p>
         </div>
       </ChartCard>
