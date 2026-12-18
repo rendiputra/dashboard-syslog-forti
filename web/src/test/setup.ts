@@ -15,6 +15,17 @@ if (typeof globalThis.ResizeObserver === "undefined") {
   globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver;
 }
 
+// jsdom logs a "Not implemented" warning for canvas.getContext(). Returning null
+// silently preserves jsdom's default behavior so chart/axe tests run without noise.
+// Tests that need a real 2D context must spy/restore HTMLCanvasElement.prototype.getContext.
+if (typeof HTMLCanvasElement !== "undefined") {
+  Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+    configurable: true,
+    writable: true,
+    value: () => null,
+  });
+}
+
 // Radix Toast uses pointer capture APIs that jsdom does not implement.
 if (typeof Element !== "undefined") {
   if (typeof Element.prototype.hasPointerCapture !== "function") {

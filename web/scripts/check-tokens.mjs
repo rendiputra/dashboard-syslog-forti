@@ -3,14 +3,13 @@
  * Token/style hygiene gate.
  *
  * Scans web/src with binary-safe UTF-8 reads (NUL-bearing files are included)
- * and fails on new violations. Existing untouched Phase 2–6 files are allowed
- * only up to the explicit Phase 0 baseline below; --strict ignores the legacy
- * baseline so the debt must reach zero across Phases 2–6.
+ * and fails on any violation. Strict 0-violation mode is always enforced; the
+ * legacy baseline scaffolding was removed in Phase 7. `--strict` remains accepted
+ * as a backwards-compatible alias with identical behavior.
  *
  * Usage:
  *   node scripts/check-tokens.mjs
  *   node scripts/check-tokens.mjs --strict
- *   node scripts/check-tokens.mjs --print-baseline
  */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -20,12 +19,6 @@ import { fileURLToPath } from "node:url";
 const WEB_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SRC_ROOT = join(WEB_ROOT, "src");
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".css"]);
-
-/**
- * No legacy baseline remains: Phase 6 cleared all Phase 0–6 debt across src/.
- * Both default and --strict modes require zero violations everywhere.
- */
-const LEGACY_BASELINE = {};
 
 const RULES = ["colors", "arbitrary", "palette", "inlineStyle", "clickable"];
 const RULE_LABELS = {
@@ -119,86 +112,39 @@ function scanFile(fullPath) {
   return violations;
 }
 
-function scan() {
-  return walk(SRC_ROOT).flatMap(scanFile);
-}
-
-function baselineCounts(violations) {
-  const counts = {};
-  for (const violation of violations) {
-    counts[violation.file] ??= {};
-    counts[violation.file][violation.rule] = (counts[violation.file][violation.rule] ?? 0) + 1;
-  }
-  return counts;
-}
-
-function isStrictPath(file) {
-  return file.startsWith("src/styles/") || file.startsWith("src/lib/charts/");
-}
-
 function main() {
-  const args = new Set(process.argv.slice(2));
-  const strict = args.has("--strict");
-  const violations = scan();
-
-  if (args.has("--print-baseline")) {
-    process.stdout.write(`${JSON.stringify(baselineCounts(violations), null, 2)}\n`);
+  const args = process.argv.slice(2);
+  const unknownArgs = args.filter((arg) => arg !== "--strict");
+  if (unknownArgs.length > 0) {
+    process.stdout.write(`Unknown argument(s): ${unknownArgs.join(" ")}\n`);
+    process.stdout.write("Usage: node scripts/check-tokens.mjs [--strict]\n");
+    process.exitCode = 2;
     return;
   }
+  // Strict 0-violation mode is always enforced; --strict is accepted as a compatibility alias.
+  const files = walk(SRC_ROOT);
+  const violations = files.flatMap(scanFile);
 
-  const counts = baselineCounts(violations);
-  const failures = [];
-  const baselineUsed = {};
-  for (const [file, rules] of Object.entries(counts)) {
-    for (const [rule, count] of Object.entries(rules)) {
-      const allowed = strict ? 0 : (LEGACY_BASELINE[file]?.[rule] ?? 0);
-      if (count > allowed) {
-        failures.push(
-          ...violations.filter((violation) => violation.file === file && violation.rule === rule),
-        );
-      }
-      if (!strict && allowed > 0) {
-        baselineUsed[file] ??= {};
-        baselineUsed[file][rule] = Math.min(count, allowed);
-      }
-    }
-  }
-
+  process.stdout.write("Token hygiene check (strict 0-violation mode)\n");
   process.stdout.write(
-    `Token hygiene check (${strict ? "strict: baseline disabled" : "baseline-capped legacy mode"})\n`,
+    `Scanned ${files.length} files under src/ (binary-safe UTF-8; NUL files included).\n\n`,
   );
-  process.stdout.write(`Scanned ${walk(SRC_ROOT).length} files under src/ (binary-safe UTF-8; NUL files included).\n\n`);
   for (const rule of RULES) {
     const total = violations.filter((violation) => violation.rule === rule).length;
     process.stdout.write(`  ${RULE_LABELS[rule]}: ${total}\n`);
   }
   process.stdout.write("\n");
 
-  if (failures.length > 0) {
-    process.stdout.write(`FAIL: ${failures.length} new/exceeded violation(s):\n`);
-    for (const failure of failures) {
+  if (violations.length > 0) {
+    process.stdout.write(`FAIL: ${violations.length} violation(s):\n`);
+    for (const failure of violations) {
       process.stdout.write(`  ${failure.file}:${failure.line} [${failure.rule}] ${failure.text}\n`);
     }
-    process.stdout.write(
-      "\nFix new code immediately. For untouched legacy files, reduce the explicit Phase 0 baseline in scripts/check-tokens.mjs only after Phase 2–6 cleanup.\n",
-    );
     process.exitCode = 1;
     return;
   }
 
-  if (strict) {
-    process.stdout.write("PASS: strict mode has 0 violations across all scanned files.\n");
-    return;
-  }
-
-  const usedFiles = Object.keys(baselineUsed);
-  const usedCount = Object.values(baselineUsed).reduce(
-    (total, rules) => total + Object.values(rules).reduce((sum, count) => sum + count, 0),
-    0,
-  );
-  process.stdout.write(
-    `PASS: no new violations. Legacy baseline retained: ${usedCount} known violation(s) across ${usedFiles.length} untouched legacy file(s).\n`,
-  );
+  process.stdout.write("PASS: 0 violations across all scanned files.\n");
 }
 
 main();

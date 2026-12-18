@@ -3,11 +3,11 @@ import type { Feature, FeatureCollection, Geometry } from "geojson";
 import { WORLD_NUMERIC_TO_ISO3, WORLD_NAME_TO_ISO3 } from "./worldMapIso";
 
 export interface WorldFeatureProperties {
-  /** ISO-3 yang diinjeksikan untuk pencocokan ECharts. */
+  /** ISO-3 injected for ECharts matching. */
   name: string;
-  /** Nama asli Natural Earth untuk tooltip/label. */
+  /** Original Natural Earth name for tooltips/labels. */
   label: string;
-  /** Id numerik asli dataset (string). */
+  /** Original dataset numeric ID (string). */
   numericId?: string;
   [key: string]: unknown;
 }
@@ -15,22 +15,22 @@ export interface WorldFeatureProperties {
 export type WorldFeature = Feature<Geometry, WorldFeatureProperties>;
 export type WorldFeatureCollection = FeatureCollection<Geometry, WorldFeatureProperties>;
 
-/** Indeks ISO3 -> {label asli, numericId} untuk tooltip dan audit dataset. */
+/** ISO3 -> {original label, numericId} index for tooltips and dataset audits. */
 export const WORLD_FEATURE_INDEX = new Map<string, { label: string; numericId: string }>();
 
-/** ISO-3 untuk satu fitur GeoJSON hasil konversi (null bila tak terpetakan). */
+/** ISO-3 for one converted GeoJSON feature (null when unmapped). */
 export function iso3OfFeature(f: { properties?: { name?: unknown } | null }): string | null {
   const n = f?.properties?.name;
   return typeof n === "string" && n !== "" ? n : null;
 }
 
 /**
- * Mengonversi TopoJSON world-atlas -> GeoJSON untuk echarts.registerMap.
- * - `feature.id` dataset adalah ISO numeric ("360"); dipetakan ke ISO-3.
- * - `properties.name` diisi ISO-3 (yang dicocokkan ECharts).
- * - `properties.label` menyimpan nama asli untuk tooltip.
- * Geometri tanpa pemetaan tetap disertakan dengan name = id numerik
- * (tetap terlihat sebagai negara netral, tidak hilang dari peta).
+ * Converts TopoJSON world-atlas to GeoJSON for echarts.registerMap.
+ * - `feature.id` in the dataset is the ISO numeric code ("360"); mapped to ISO-3.
+ * - `properties.name` is filled with ISO-3 (what ECharts matches on).
+ * - `properties.label` stores the original name for tooltips.
+ * Unmapped geometries are still included with name = numeric ID
+ * (they remain visible as neutral countries and do not disappear from the map).
  */
 export function convertWorldTopoToGeoJson(topo: unknown): WorldFeatureCollection {
   const fc = feature(topo as never, (topo as { objects: { countries: never } }).objects.countries) as unknown as FeatureCollection<

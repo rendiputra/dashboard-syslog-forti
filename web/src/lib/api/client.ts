@@ -27,10 +27,10 @@ export interface ApiClientOptions {
 type QueryParams = Record<string, string | number | boolean | undefined | null>;
 
 /**
- * API client bertipe ketat untuk fgt-api Fase 3.
- * - Otomatis Authorization Bearer dari getToken().
- * - 401 -> onUnauthorized (pemanggil membersihkan sesi + redirect login).
- * - Query params yang undefined/null/"" tidak dikirim.
+ * Strictly typed API client for the fgt-api Phase 3 contract.
+ * - Adds the Authorization Bearer token from getToken() automatically.
+ * - 401 -> onUnauthorized (callers clear the session and redirect to login).
+ * - Query params with undefined/null/"" values are omitted.
  */
 export class ApiClient {
   private readonly baseUrl: string;
@@ -76,32 +76,32 @@ export class ApiClient {
       });
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") throw err;
-      throw new ApiError(0, "network", "Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.");
+      throw new ApiError(0, "network", "Unable to reach the server. Check your connection and try again.");
     }
 
     if (response.status === 401) {
       this.onUnauthorized?.();
       let code = "unauthorized";
-      let message = "Sesi berakhir. Silakan masuk kembali.";
+      let message = "Your session has expired. Sign in again.";
       try {
         const parsed = (await response.json()) as ApiErrorBody;
         if (parsed?.error?.code) code = parsed.error.code;
         if (parsed?.error?.message) message = parsed.error.message;
       } catch {
-        /* abaikan body non-JSON */
+        /* ignore non-JSON body */
       }
       throw new ApiError(401, code, message);
     }
 
     if (!response.ok) {
       let code = "internal";
-      let message = `Request gagal (${response.status})`;
+      let message = `Request failed (${response.status})`;
       try {
         const parsed = (await response.json()) as ApiErrorBody;
         if (parsed?.error?.code) code = parsed.error.code;
         if (parsed?.error?.message) message = parsed.error.message;
       } catch {
-        /* abaikan */
+        /* ignore */
       }
       throw new ApiError(response.status, code, message);
     }
@@ -129,7 +129,7 @@ export class ApiClient {
   }
 }
 
-/** Singleton aplikasi; token dibaca dari sessionStorage (di-inject AuthProvider). */
+/** Application singleton; the token is read from sessionStorage (injected by AuthProvider). */
 export const tokenStore = {
   key: "fgt-token",
   get(): string | null {
@@ -143,14 +143,14 @@ export const tokenStore = {
     try {
       sessionStorage.setItem(this.key, token);
     } catch {
-      /* storage tidak tersedia (private mode) — token hanya di memori lewat closure */
+      /* storage is unavailable (private mode) — keep the token in memory via closure */
     }
   },
   clear(): void {
     try {
       sessionStorage.removeItem(this.key);
     } catch {
-      /* abaikan */
+      /* ignore */
     }
   },
 };

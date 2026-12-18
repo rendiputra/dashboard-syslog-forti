@@ -1,6 +1,6 @@
 /**
- * DTO per modul — nama field persis tag JSON handler Fase 3
- * (internal/api/handlers/*.go). Jangan menebak: verifikasi dari struct/map backend.
+ * Module DTOs — field names match the Phase 3 handler JSON tags exactly
+ * (internal/api/handlers/*.go). Do not guess: verify against the backend structs/maps.
  */
 import type { Role } from "./types";
 
@@ -355,7 +355,7 @@ export interface MergedDeviceRow {
   updated_at: string;
 }
 
-/** Payload create/update alert — persis field yang dibaca handler (postgres.AlertRule). */
+/** Alert create/update payload — fields match the handler contract (postgres.AlertRule). */
 export interface AlertRuleInput {
   name: string;
   module: string;

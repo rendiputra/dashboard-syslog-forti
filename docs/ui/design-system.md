@@ -1,19 +1,22 @@
 # FortiGate Syslog Dashboard — UI Design System
 
-This document is the source of truth for the Phase 1 design foundation. It defines the shared tokens, typography, spacing, contrast rules, ECharts theme contract, responsive behavior, copy rules, and automated gates used by Phases 2–7.
+This document is the source of truth for the UI design system at the end of Phase 7. It defines the final tokens, typography, spacing, contrast rules, ECharts theme contract, responsive behavior, copy rules, component inventory, and automated gates.
 
 ## 1. Source files & commands
 
 | Concern | Source |
 | :--- | :--- |
-| Fonts, self-hosted assets | `web/src/styles/fonts.css` + `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
+| Fonts, self-hosted assets | `web/src/styles/fonts.css` + latin-only WOFF2 exports from `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
 | Tailwind v4 `@theme`, spacing, typography, radii, elevation, motion, utility classes | `web/src/styles/tokens.css` |
 | Light (`:root`) and Dark (`.dark`) semantic colors | `web/src/styles/themes.css` |
 | CSS entry imported by `web/components.json` | `web/src/index.css` |
 | ECharts theme builder + 8-color palette | `web/src/lib/charts/theme.ts` |
+| Development-only showcase route | `web/src/pages/dev/DesignSystemPage.tsx` (`/design-system` in `vite dev` only) |
 | Contrast gate | `web/scripts/check-contrast.mjs` + `web/src/styles/tokens.contrast.test.ts` |
 | Style/token hygiene gate | `web/scripts/check-tokens.mjs` |
 | ESLint flat config | `web/eslint.config.js` |
+| Playwright QA / E2E coverage | `web/e2e/*.spec.ts` (`qa-hardening.spec.ts` for Phase 7 QA gates) |
+| Phase history & handover | `docs/ui/CHANGELOG.md`, `docs/ui/HANDOVER.md` |
 
 Commands (run from repo root):
 
@@ -24,20 +27,21 @@ npm --prefix web run check:tokens
 npm --prefix web run typecheck
 npm --prefix web test
 npm --prefix web run build
+npm --prefix web run test:e2e
 ```
 
-`check:tokens` uses binary-safe UTF-8 reads so NUL-bearing files (currently `EndpointTracePage.tsx`) are scanned. Legacy Phase 2–6 debt is capped by an explicit baseline in `scripts/check-tokens.mjs`; new files (including `src/styles/` and `src/lib/charts/`) have zero tolerance. `node scripts/check-tokens.mjs --strict` disables the legacy baseline and is expected to fail until Phases 2–6 reach zero.
+`check:tokens` runs in **strict 0-violation mode by default** across all of `web/src/` (153 files scanned at Phase 7 close; binary-safe UTF-8 reads include NUL-bearing files). The legacy baseline was removed; `node web/scripts/check-tokens.mjs --strict` remains supported as an identical backwards-compatible alias. The gate currently reports 0 violations for colors, arbitrary Tailwind values, named palette utilities, inline styles (except CSS custom-property objects), and clickable `div`/`span`.
 
-ESLint enables `@eslint/js` + `typescript-eslint` recommended, React Hooks flat recommended, and `jsx-a11y` flat recommended rules, plus local rules banning raw inline styles (except CSS custom-property objects) and clickable `div`/`span`. No `jsx-a11y` rule is disabled. Narrow non-a11y exceptions exist only for untouched legacy files; they are commented in `web/eslint.config.js`.
+ESLint enables `@eslint/js` + `typescript-eslint` recommended, React Hooks flat recommended, and `jsx-a11y` flat recommended rules, plus local rules banning raw inline styles (except CSS custom-property objects) and clickable `div`/`span`. There are **zero legacy file exceptions** and **no disabled `jsx-a11y` rules**; `npm --prefix web run lint` runs with `--max-warnings=0`.
 
 ## 2. Typography
 
-Self-hosted fonts only (zero CDN requests):
+Self-hosted latin-only fonts only (zero CDN requests):
 
-- **Sans:** `"Inter Variable", ui-sans-serif, system-ui, sans-serif` (`--font-sans`)
-- **Mono:** `"JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace` (`--font-mono`)
+- **Sans:** `"Inter Variable", ui-sans-serif, system-ui, sans-serif` (`--font-sans`) — latin variable `inter-latin-wght-normal.woff2` (48,368 bytes; weight axis 100–900).
+- **Mono:** `"JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace` (`--font-mono`) — latin variable `jetbrains-mono-latin-wght-normal.woff2` (40,404 bytes; weight axis 100–800).
 
-Weights are limited to **400 / 500 / 600**. Tailwind `font-bold` is mapped to 600 so existing `font-bold` usages cannot exceed the scale.
+Fontsource 5.3.x does not ship a latin-only CSS entry, so `web/src/styles/fonts.css` declares the two latin `@font-face` rules directly from the packages' exported WOFF2 files (with `font-display: swap` and latin `unicode-range`). This reduced emitted WOFF2 payload from 12 files / 303,056 bytes to **2 files / 88,772 bytes** while preserving weights **400 / 500 / 600**. Tailwind `font-bold` is mapped to 600 so existing `font-bold` usages cannot exceed the scale; the variable files still cover the full 400–600 range. Verified in `web/e2e/qa-hardening.spec.ts` with `document.fonts.load/check` in Light and Dark themes.
 
 | Scale token | Size | Line-height | Usage |
 | :--- | ---: | ---: | :--- |
@@ -207,7 +211,7 @@ No glows, gradients, glassmorphism, or decorative drop shadows.
 | `--ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | Standard easing |
 | `--disabled-opacity` | 0.5 | Disabled control opacity |
 
-`web/src/index.css` preserves the global `@media (prefers-reduced-motion: reduce)` rule, reducing animation/transition durations to 0.01ms and disabling smooth scrolling. Do not add decorative/looping animations.
+`web/src/index.css` enforces `@media (prefers-reduced-motion: reduce)` by collapsing `animation-duration` and `transition-duration` to `0.01ms !important` and forcing `scroll-behavior: auto !important`. No `transition-all` utilities remain; toast and shell transitions list `transition-colors`. `web/e2e/qa-hardening.spec.ts` verifies that under `prefers-reduced-motion: reduce` every rendered element's computed animation/transition duration is `<= 0.001s` and root scroll behavior is `auto`, while normal motion retains non-zero transition durations. Do not add decorative/looping animations.
 
 ## 6. Focus, interactive states & touch targets
 
@@ -226,15 +230,15 @@ Focus standard: `--ring` color, **2px ring + 2px offset** (`--focus-ring-width: 
 
 Touch target rule: every interactive control must provide an effective hit area of at least **44 × 44px** with at least **8px** between adjacent touch targets.
 
-Exception policy:
+**Final Phase 7 exception register: zero exceptions found in audited scope.** All visible interactive controls audited in `web/e2e/qa-hardening.spec.ts` at 1440px and 360px across `/executive`, `/traffic`, `/security`, `/system/health`, `/system/config-audit`, and `/admin/metadata` in their loaded default state meet the 44px effective target (visual 16px checkbox sits inside a 44×44px root button; the skip link gains `min-h-11` when focused; sortable table headers use `min-h-11 min-w-11`; each route audits at least 5 controls). Overlay primitives reuse the same `Button`/44px controls. The policy remains for future work:
 
-- Inline text links inside prose may use the text line box, but must still have visible focus.
+- Inline text links inside prose may use the text line box, but must still have visible focus (none currently exempted).
 - Dense icon buttons in desktop data grids may display a 16–20px glyph, but must carry padding or an invisible hit target so the **effective** clickable box is >= 44 × 44px (pointer: coarse / touch screens must meet this without exception).
 - Never shrink a primary action or navigation item below 44 × 44px.
 
 ## 7. ECharts theme builder
 
-Use `web/src/lib/charts/theme.ts` for all ECharts options in Phases 2–6:
+Use `web/src/lib/charts/theme.ts` for all ECharts options (implemented across Phases 2–6):
 
 ```ts
 import { buildEChartsTheme, CHART_PALETTE, resolveChartTokens } from "@/lib/charts/theme";
@@ -242,23 +246,26 @@ import { buildEChartsTheme, CHART_PALETTE, resolveChartTokens } from "@/lib/char
 const theme = buildEChartsTheme(mode); // "light" | "dark"
 ```
 
-Contract:
+Contract and final implementation:
 
 - `buildEChartsTheme(mode, tokens?)` resolves `--background`, `--foreground`, `--card`, `--popover`, `--popover-foreground`, `--border`, `--muted`, `--muted-foreground`, and `--chart-1..8`.
 - It reads live CSS custom properties from `getComputedStyle(document.documentElement)` when available and falls back to deterministic values parsed from `themes.css` (`?raw`), so there is one token source of truth.
 - The returned theme contains **zero** `var(--...)` strings: canvas gets concrete colors only. Passing an unresolved `var(...)` value throws.
+- `ChartContainer` initializes charts with `buildEChartsTheme(mode)` and re-initializes on Light/Dark change; `WorldChoropleth` resolves concrete colors through memoized `resolveChartTokens(mode)` and never passes `var(--...)` to ECharts. Height passes through the allowed `style={{ "--chart-height": ... }}` CSS custom-property wrapper only.
 - The theme includes the 8-color palette, axis/grid/tooltip/legend styles, and Inter font family.
-- Components still need a `role="img"` + `aria-label` wrapper and a table/text alternative for actionable data (Phase 2/5 work; not changed in Phase 1).
+- Every chart uses `role="img"` + `aria-label` and exposes a `"View as table"` alternative where data is actionable (Executive trend, Traffic bandwidth/Sankey/services, Security map, SD-WAN, System health, and design-system demos).
+- **Modular imports:** production source imports only `echarts/core`, `echarts/charts`, `echarts/components`, and `echarts/renderers`. `rg -n "from [\"']echarts[\"']" web/src/` returns 0 matches. Sankey and map registrations are dynamically imported; `world-atlas/countries-50m.json` is bundled offline.
+- **Bundle state (Phase 7):** `echarts` lazy chunk is **1,053.52 kB (346.61 kB gzip)** and `countries-50m` is **756.51 kB (242.86 kB gzip)**; Vite `codeSplitting` groups isolate `tslib`/Radix support libraries into `vendor-utils` so the entry `index.html` modulepreload list does **not** include the ECharts chunk. Vite still warns that these two lazy chunks exceed 500 kB; they are loaded on demand by chart routes (see `docs/ui/HANDOVER.md` for the Lighthouse impact).
 
 ## 8. Responsive behavior matrix
 
 | Viewport | Gutter | Shell / navigation | Filters & cards | Tables / charts / detail |
 | :--- | ---: | :--- | :--- | :--- |
-| `<640px` (e.g. 360, 390) | 16px | Mobile header + drawer navigation (no fixed desktop sidebar); 44px targets | Filters stack full width; cards single column | Tables scroll horizontally inside their own container (no page-level horizontal scroll); charts use full width; diff/raw detail stack vertically |
-| `640–1023px` (e.g. 768) | 24px | Drawer or compact rail; navigation remains reachable | Two-column filter/card grids where they fit | Tables stay inside overflow wrappers; Sankey/map get minimum readable height and optional scroll/table view |
-| `>=1024px` (e.g. 1024, 1440) | 32px | Persistent sidebar; collapsible rail allowed | Multi-column KPI/card grids; filter bar wraps cleanly | Charts resize via ResizeObserver; wide pages use comfortable max-width, not edge-to-edge stretching |
+| `<640px` (e.g. 360, 390) | 16px | Mobile header + bottom primary navigation + `More` sheet drawer (no fixed desktop sidebar); 44px targets | Filters open in a bottom `Sheet`; cards single column | Tables render stacked mobile cards inside `DataTable`; charts use full width; diff/raw/audit detail use bottom sheets or stacked layouts |
+| `640–1023px` (e.g. 768) | 24px | Compact sidebar rail (collapsible, 64px when collapsed); navigation remains reachable | Two-column filter/card grids where they fit | Tables stay inside overflow wrappers; Audit log detail opens a right `Sheet`; charts resize via ResizeObserver |
+| `>=1024px` (e.g. 1024, 1440) | 32px | Persistent collapsible sidebar (256px expanded / 64px collapsed) | Multi-column KPI/card grids; filter bar wraps cleanly; More filters inline disclosure | Desktop tables (`data-table-desktop`) with inline expanded rows (Audit log at >=1024px); max-page width `max-w-7xl` |
 
-Pages/primitives are updated in Phases 2–6; this matrix is the contract they must meet. No page should rely on a fixed 256px sidebar on phone widths.
+This matrix is implemented and verified in `web/e2e/*.spec.ts`: routed pages are checked at **360, 390, 768, 1024, and 1440px** (shell chrome at 360/768/1024/1440 plus mobile/tablet filter sheets) with zero page-level horizontal overflow and zero console errors/warnings. Axe scans run at 1440×1000 in Light and Dark themes across the shell, login, Executive overview, engineer core pages, ops/admin pages, and `/design-system`, with zero serious/critical violations. No page relies on a fixed 256px sidebar on phone widths.
 
 ## 9. Do / Don't checklist
 
@@ -312,11 +319,43 @@ Pages/primitives are updated in Phases 2–6; this matrix is the contract they m
 | **Policy hygiene / Zero-hit** | Policies with no hits in the rollup window; label `zero-hit`, not "unused" without qualification. |
 | **Passive syslog** | 100% passive reception on UDP `5142`; the product never calls FortiGate REST APIs and stores no firewall API tokens. |
 
-## 11. Phase 1 migration notes (for Phase 2+)
+## 11. Final implemented state, component inventory & QA gates (Phase 7)
 
-- **Phase 2** should switch primitives (`Button`, `Badge`, `Card`, etc.) to semantic tokens and 44px targets; replace named palette utilities and inline height styles with tokens/CSS custom properties.
-- **Phase 2/5** should wire `buildEChartsTheme()` into `ChartContainer`/chart builders and replace `var(--...)` canvas colors in `WorldChoropleth`; add table alternatives.
-- **Phase 3** should rebuild `AppShell`/`GlobalFilterBar` responsive behavior per §8 and address the frozen `site` filter/contract decision separately.
-- **Phase 4–6** should migrate copy to the English rules above and remove the remaining `id-ID` formatter/chart-axis strings where English is required.
-- **Phase 5** should remove the NUL-byte regex in `EndpointTracePage.tsx` and the legacy ESLint/token baseline entries as they are fixed; never expand the baseline.
-- **Phase 7** should monitor bundle/CSS/font size and keep the contrast/token gates green; consider latin-subset font imports if the bundled font payload is too large for field use.
+### 11.1 Component inventory
+
+- **`web/src/components/ui/` — 15 shadcn/Radix primitives:**
+  `badge.tsx`, `button.tsx`, `card.tsx`, `checkbox.tsx`, `dropdown-menu.tsx`, `input.tsx`, `label.tsx`, `select.tsx`, `separator.tsx`, `sheet.tsx`, `skeleton.tsx`, `table.tsx`, `tabs.tsx`, `toast.tsx`, `tooltip.tsx`.
+- **`web/src/components/primitives/` — 14 shared primitives:**
+  `ChartCard.tsx`, `ChartContainer.tsx`, `CopyButton.tsx`, `CopyableMono.tsx`, `DataTable.tsx`, `ExpandableRow.tsx`, `InfoTooltip.tsx`, `KpiCard.tsx`, `MetricMethodologyBadge.tsx`, `MonoText.tsx`, `PageHeader.tsx`, `Section.tsx`, `SeverityBadge.tsx`, `StatusBadge.tsx`. `CopyableMono.tsx` is retained as a documented backward-compatible wrapper around `MonoText` + `CopyButton` (covered by `primitives.test.tsx`; no production imports, so no bundle cost). `DataTableShell.tsx` was removed as dead code in Phase 7.
+- **`web/src/components/feedback/` — 7 feedback/state components:**
+  `EmptyState.tsx`, `ErrorState.tsx`, `LastUpdated.tsx`, `SkeletonChart.tsx`, `SkeletonKpi.tsx`, `SkeletonList.tsx`, `SkeletonTable.tsx`.
+- **`web/src/components/layout/` — 3 layout components:**
+  `AppShell.tsx`, `GlobalFilterBar.tsx`, `ProtectedRoute.tsx`.
+- **`web/src/components/crud/` — 3 CRUD components:**
+  `ConfirmDialog.tsx`, `MegaDialog.tsx`, `PaginationBar.tsx`.
+- **`web/src/components/charts/` — 5 chart files:**
+  `SankeyChart.tsx`, `WorldChoropleth.tsx`, `echartsSetup.ts`, `worldMap.ts`, `worldMapIso.ts`.
+- **Pages:** 14 routed page components (15 frozen route paths including `/` redirect) plus the development-only `/design-system` showcase. `web/src/pages/placeholders/PlaceholderPage.tsx` and the unused `useConfigAuditDetail` hook were removed in Phase 7; `formatRange` and `CopyableMono` remain retained with test coverage as documented public kit helpers. No `id-ID` or legacy Indonesian UI copy remains.
+- **Providers/hooks/lib:** `AuthProvider.tsx`, `ThemeProvider.tsx`; `hooks/useGlobalFilters.ts`, `useLastUpdated.ts`, `useMediaQuery.ts`; `lib/api/{client,types,moduleTypes,moduleQueries,errors}.ts`; `lib/charts/theme.ts`; `lib/format.ts`, `lib/empty-guidance.ts`, `lib/error-message.ts`, `lib/utils.ts`.
+- **Tests:** 37 Vitest files / **183 tests** (`npm --prefix web test`); 5 Playwright specs / **63 E2E tests** (`npm --prefix web run test:e2e`): `shell-responsive`, `overview`, `engineer-core`, `ops-and-admin`, and `qa-hardening`. No production source imports MSW/mock data.
+
+### 11.2 `/design-system` development showcase
+
+- Route registration: `web/src/router.tsx` conditionally defines the lazy `/design-system` route only when `import.meta.env.DEV` is true; the component lives in `web/src/pages/dev/DesignSystemPage.tsx`.
+- Showcases tokens, typography, all semantic button/input/select/checkbox/menu/tooltip states, status & severity badges, KPI/loading skeletons, sortable `DataTable` + `ExpandableRow` + copy/pagination, `ChartCard` table fallback/empty/error states, `EmptyState`/`ErrorState`/`LastUpdated`, Radix `Tabs`, `Sheet` (right/bottom), `Toast`, `MegaDialog`, and `ConfirmDialog`.
+- Verified in Light and Dark themes by `web/e2e/qa-hardening.spec.ts`: 0 serious/critical axe violations, 0 console errors/warnings, and both latin variable fonts load. Verified absent from production `web/dist/` (`rg -i "DesignSystemPage|Design system" web/dist` returns 0 matches).
+
+### 11.3 QA gates & scripts
+
+| Gate | Command | Phase 7 evidence |
+| :--- | :--- | :--- |
+| TypeScript | `npm --prefix web run typecheck` | Pass (exit 0) |
+| ESLint | `npm --prefix web run lint` | Pass with `--max-warnings=0`, 0 exceptions, no disabled a11y rules |
+| Contrast | `npm --prefix web run check:contrast` | 316 pairs, 0 failures (min ratios: text 4.83, UI 3.03, charts 3.18 in Light & Dark) |
+| Token hygiene | `npm --prefix web run check:tokens` | Strict default; 153 files, 0 violations across all 5 rules; `--strict` alias works |
+| Unit/component | `npm --prefix web test` | 37 files / 183 tests passed; clean output (canvas getContext stub in `src/test/setup.ts`) |
+| Production build | `npm --prefix web run build` | Pass; exact chunks/fonts recorded in `HANDOVER.md` |
+| E2E QA | `npm --prefix web run test:e2e` | 63 tests passed: responsive 360/390/768/1024/1440, axe Light/Dark, reduced motion, keyboard/landmarks, touch targets, `/design-system`, CRUD/error flows |
+| Lighthouse | `npx --yes lighthouse` against production `dist` + local fixture server | Raw scores in `HANDOVER.md`: login 100 performance / 100 accessibility; executive 68–72 performance (simulated mobile throttling) / 100 accessibility |
+
+Final English copy audit confirms zero user-facing Indonesian strings across non-test production source in `web/src/` (including translated `errors.ts`/`client.ts` and source comments; existing unit tests retain a few intentional Indonesian negative-assertion fixtures/titles). No Go/SQL/Docker/Nginx/OpenAPI/route/param/package changes were made in Phase 7.

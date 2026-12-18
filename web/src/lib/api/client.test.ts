@@ -26,7 +26,7 @@ describe("ApiClient", () => {
     vi.restoreAllMocks();
   });
 
-  it("melampirkan Authorization Bearer secara otomatis", async () => {
+  it("attaches the Authorization Bearer header automatically", async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, { data: { ok: true } }));
     const client = new ApiClient({ getToken: () => "tok-123" });
 
@@ -37,9 +37,9 @@ describe("ApiClient", () => {
     expect(init.headers?.get("Authorization")).toBe("Bearer tok-123");
   });
 
-  it("memanggil onUnauthorized dan login redirect pada 401", async () => {
+  it("calls onUnauthorized and redirects to login on 401", async () => {
     fetchMock.mockResolvedValue(
-      jsonResponse(401, { error: { code: "unauthorized", message: "token tidak valid" } }),
+      jsonResponse(401, { error: { code: "unauthorized", message: "invalid token" } }),
     );
     const onUnauthorized = vi.fn();
     const client = new ApiClient({ getToken: () => "expired", onUnauthorized });
@@ -51,13 +51,13 @@ describe("ApiClient", () => {
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 
-  it("memetakan error ClickHouse ke pesan yang menyarankan mempersempit rentang", async () => {
-    expect(friendlyMessage("clickhouse_timeout", "timeout")).toMatch(/persempit/i);
-    expect(friendlyMessage("clickhouse_limit", "quota")).toMatch(/persempit/i);
-    expect(friendlyMessage("forbidden", "akses ditolak")).toMatch(/akses/i);
+  it("maps ClickHouse errors to messages that suggest narrowing the range", async () => {
+    expect(friendlyMessage("clickhouse_timeout", "timeout")).toMatch(/narrow/i);
+    expect(friendlyMessage("clickhouse_limit", "quota")).toMatch(/narrow/i);
+    expect(friendlyMessage("forbidden", "access denied")).toMatch(/permission/i);
   });
 
-  it("melempar ApiError terstruktur untuk error JSON backend", async () => {
+  it("throws a structured ApiError for backend JSON errors", async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(422, { error: { code: "clickhouse_limit", message: "too many rows" } }),
     );

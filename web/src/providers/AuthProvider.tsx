@@ -13,7 +13,7 @@ export interface AuthUser {
 interface AuthContextValue {
   user: AuthUser | null;
   persona: Persona;
-  /** false selama pemulihan sesi dari sessionStorage masih berjalan. */
+  /** false while session restoration from sessionStorage is still running. */
   ready: boolean;
   hasSession: boolean;
   login: (username: string, password: string) => Promise<AuthUser>;
@@ -25,8 +25,8 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 /**
- * Validasi tujuan redirect pasca-login (anti open-redirect):
- * hanya path relatif yang dimulai "/" tunggal dan bukan "//".
+ * Validates a post-login redirect target (anti open-redirect):
+ * only a relative path starting with a single "/" and not "//" is allowed.
  */
 export function safeRedirectPath(raw: string | null | undefined, fallback: string): string {
   if (!raw) return fallback;
@@ -39,7 +39,7 @@ export function safeRedirectPath(raw: string | null | undefined, fallback: strin
   if (!decoded.startsWith("/") || decoded.startsWith("//") || decoded.startsWith("/\\")) {
     return fallback;
   }
-  // Tolak skema apa pun (mis. javascript:) — path relatif selalu diawali "/".
+  // Reject any scheme (for example javascript:) — relative paths always start with "/".
   return decoded;
 }
 
@@ -63,16 +63,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loggingOutRef.current = true;
     tokenStore.clear();
     setUser(null);
-    // Navigasi ditangani pemanggil (router) agar tidak loop dengan provider.
+    // Navigation is handled by the caller (router) so the provider does not loop.
     setTimeout(() => {
       loggingOutRef.current = false;
     }, 0);
   }, []);
 
-  // Handler 401 global didaftarkan RootLayout di dalam router (butuh navigate):
-  // RootLayout memanggil logout() ini lalu redirect ke /login?redirect=...
+  // The global 401 handler is registered by RootLayout inside the router (it needs navigate):
+  // RootLayout calls this logout() and then redirects to /login?redirect=...
 
-  // Pulihkan sesi dari sessionStorage pada mount (refresh halaman tetap login).
+  // Restore the session from sessionStorage on mount (refresh keeps the user signed in).
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -102,7 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (username: string, password: string) => {
     const res = await api.post<LoginResponse>("/auth/login", { username, password });
     tokenStore.set(res.token);
-    // Verifikasi profil terpisah sesuai kontrak (GET /auth/me).
+    // Profile verification is a separate call per contract (GET /auth/me).
     const me = await api.get<MeResponse>("/auth/me");
     const u: AuthUser = { id: me.id, username: me.username, role: me.role };
     setUser(u);
@@ -112,7 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setPersona = useCallback(
     (p: Persona) => {
-      // executive tidak pernah bisa masuk mode engineer.
+      // The executive role can never enter engineer mode.
       if (user?.role === "executive") {
         setPersonaState("executive");
         return;

@@ -1,8 +1,8 @@
 /**
- * Peta ISO 3166-1 numeric (world-atlas) -> alpha-3.
- * Dataset Natural Earth memakai id numerik ("360" = Indonesia); ECharts
- * mencocokkan `properties.name`, jadi konverter menginjeksikan ISO-3 ke sana
- * dan menyimpan nama asli pada `properties.label` untuk tooltip.
+ * ISO 3166-1 numeric (world-atlas) -> alpha-3 map.
+ * The Natural Earth dataset uses numeric IDs ("360" = Indonesia); ECharts
+ * matches on `properties.name`, so the converter injects ISO-3 there
+ * and stores the original name in `properties.label` for tooltips.
  */
 export const WORLD_NUMERIC_TO_ISO3: Record<string, string> = {
   "716": "ZWE", // Zimbabwe
@@ -247,8 +247,8 @@ export const WORLD_ISO3_TO_NUMERIC: Record<string, string> = Object.fromEntries(
 );
 
 /**
- * Fallback untuk geometri Natural Earth tanpa ISO numeric ID.
- * Kunci adalah nama persis pada properties.name dataset 50m.
+ * Fallback for Natural Earth geometries without an ISO numeric ID.
+ * Keys are the exact names in the 50m dataset's properties.name.
  */
 export const WORLD_NAME_TO_ISO3: Record<string, string> = {
   Somaliland: "SOL",

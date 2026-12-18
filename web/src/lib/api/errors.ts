@@ -1,25 +1,25 @@
 /**
- * Pemetaan kode error backend Fase 3 -> pesan ramah pengguna.
- * Kode ClickHouse berasal dari clickhouse.MapCHError (query.go):
+ * Maps backend error codes to friendly user-facing guidance.
+ * ClickHouse codes originate from clickhouse.MapCHError (query.go):
  * 504 clickhouse_timeout, 422 clickhouse_limit, 400 validation.
  */
 export function friendlyMessage(code: string, fallback: string): string {
   switch (code) {
     case "clickhouse_timeout":
-      return "Query terlalu berat untuk rentang terpilih. Persempit rentang waktu atau tambahkan filter perangkat (devid/vd), lalu coba lagi.";
+      return "This query is too large for the selected range. Narrow the time range or add a device filter (devid/vd), then try again.";
     case "clickhouse_limit":
-      return "Hasil query melebihi batas aman. Persempit rentang waktu atau filter perangkat, lalu coba lagi.";
+      return "The query exceeded the safe data limit. Narrow the time range or add a device filter, then try again.";
     case "forbidden":
-      return "Akses ditolak untuk role Anda pada halaman ini.";
+      return "You do not have permission to access this page with your role.";
     case "unauthorized":
-      return "Sesi berakhir atau belum login. Silakan masuk kembali.";
+      return "Your session has expired or you are not signed in. Sign in again.";
     case "validation":
-      return fallback || "Input tidak valid. Periksa rentang waktu dan filter perangkat.";
+      return fallback || "Invalid input. Check the time range and device filters.";
     case "not_found":
-      return "Data tidak ditemukan untuk filter terpilih.";
+      return "No data was found for the selected filters.";
     case "conflict":
-      return fallback || "Data sudah ada (duplikat).";
+      return fallback || "This record already exists (duplicate).";
     default:
-      return fallback || "Terjadi kesalahan. Coba lagi beberapa saat.";
+      return fallback || "Something went wrong. Try again in a moment.";
   }
 }

@@ -185,7 +185,7 @@ export function DataTable<T>({
                       <button
                         type="button"
                         onClick={() => toggleSort(column.key)}
-                        className="inline-flex min-h-11 items-center gap-1 rounded-sm text-left font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                        className="inline-flex min-h-11 min-w-11 items-center gap-1 rounded-sm text-left font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                       >
                         <span>{column.header}</span>
                         <ArrowUpDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

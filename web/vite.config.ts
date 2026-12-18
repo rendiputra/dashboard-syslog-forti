@@ -14,19 +14,23 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks(id) {
-          if (id.includes("node_modules/echarts") || id.includes("node_modules/zrender")) return "echarts";
-          if (id.includes("node_modules/@radix-ui")) return "radix-ui";
-          if (id.includes("node_modules/react-router") || id.includes("node_modules/@remix-run")) return "router-vendor";
-          if (id.includes("node_modules/@tanstack/react-query") || id.includes("node_modules/@tanstack/query-core")) return "query-vendor";
-          if (
-            id.includes("node_modules/react/") ||
-            id.includes("node_modules/react-dom/") ||
-            id.includes("node_modules/scheduler/")
-          ) {
-            return "react-vendor";
-          }
-          return undefined;
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor-utils",
+              test: /node_modules[\\/](tslib|@floating-ui|aria-hidden|react-remove-scroll|get-nonce|use-callback-ref|use-sidecar)/,
+              priority: 50,
+            },
+            { name: "echarts", test: /node_modules[\\/](echarts|zrender)/, priority: 40 },
+            { name: "radix-ui", test: /node_modules[\\/]@radix-ui/, priority: 30 },
+            { name: "router-vendor", test: /node_modules[\\/](react-router|@remix-run)/, priority: 20 },
+            {
+              name: "query-vendor",
+              test: /node_modules[\\/](@tanstack[\\/]react-query|@tanstack[\\/]query-core)/,
+              priority: 20,
+            },
+            { name: "react-vendor", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 20 },
+          ],
         },
       },
     },

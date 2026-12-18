@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-/** Dua tema bernama (revisi C5): terang untuk boardroom, gelap untuk NOC. */
+/** Two named themes (revision C5): light for boardrooms, dark for NOC. */
 export type ThemeName = "boardroom-light" | "noc-dark";
 
 const STORAGE_KEY = "fgt-theme";
@@ -18,7 +18,7 @@ function initialTheme(): ThemeName {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved === "boardroom-light" || saved === "noc-dark") return saved;
   } catch {
-    /* storage tidak tersedia */
+    /* storage is unavailable */
   }
   if (typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches) {
     return "noc-dark";
@@ -37,7 +37,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       root.style.colorScheme = theme === "noc-dark" ? "dark" : "light";
       localStorage.setItem(STORAGE_KEY, theme);
     } catch {
-      /* abaikan */
+      /* ignore */
     }
   }, [theme]);
 
@@ -52,6 +52,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
 export function useTheme(): ThemeContextValue {
   const ctx = useContext(ThemeContext);
-  if (!ctx) throw new Error("useTheme harus dipakai di dalam ThemeProvider");
+  if (!ctx) throw new Error("useTheme must be used inside ThemeProvider");
   return ctx;
 }

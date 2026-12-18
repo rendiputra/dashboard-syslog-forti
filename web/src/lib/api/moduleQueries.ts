@@ -30,7 +30,7 @@ import type { useGlobalFilters } from "@/hooks/useGlobalFilters";
 
 type Filters = ReturnType<typeof useGlobalFilters>;
 
-/** Parameter query bersama dari filter global (rentang sliding dihitung hook). */
+/** Shared query params from global filters (the sliding range is computed by the hook). */
 export function globalParams(f: Filters): Record<string, string | number | boolean | undefined> {
   const p: Record<string, string | number | boolean | undefined> = {
     from: f.from,
@@ -304,7 +304,7 @@ export interface ConfigAuditParams {
 
 export function useConfigAuditList(f: Filters, extra: ConfigAuditParams, enabled: boolean) {
   const params: Record<string, string | number | boolean | undefined> = { ...globalParams(f) };
-  // Selalu kirim eksplisit agar default UI (hide=true) tidak bergantung perilaku kosong.
+  // Always send explicitly so the UI default (hide=true) does not depend on empty query behavior.
   params.hide_system = extra.hideSystem ?? true;
   if (extra.user) params.user = extra.user;
   if (extra.uiChannel) params.ui_channel = extra.uiChannel;
@@ -319,16 +319,6 @@ export function useConfigAuditList(f: Filters, extra: ConfigAuditParams, enabled
     f,
     enabled,
   );
-}
-
-export function useConfigAuditDetail(devid: string, cfgobj: string, fromIso: string, enabled: boolean) {
-  return useQuery<ConfigAuditRow[]>({
-    queryKey: ["config-audit-detail", devid, cfgobj, fromIso],
-    queryFn: ({ signal }) =>
-      api.get<ConfigAuditRow[]>("/system/config-audit/detail", { devid, cfgobj, from: fromIso }, signal),
-    staleTime: 15_000,
-    enabled: enabled && !!devid && !!cfgobj,
-  });
 }
 
 /* ---- Metadata / Alerts / Admin ---- */

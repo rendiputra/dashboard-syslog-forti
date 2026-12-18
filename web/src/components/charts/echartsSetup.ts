@@ -4,11 +4,11 @@ import { GridComponent, LegendComponent, TooltipComponent, VisualMapComponent } 
 import { CanvasRenderer } from "echarts/renderers";
 
 /**
- * Registrasi ECharts terpisah per kebutuhan modul (revisi D1):
- * - registerBaseCharts(): hanya Line/Bar + komponen umum (chunk awal/executive).
- * - registerSankeyChart(): import dinamis SankeyChart — hanya chunk Traffic.
- * - registerGeoMapCharts(): import dinamis Map/Scatter — hanya chunk Security.
- * Pemanggilan idempoten (aman dipanggil berkali-kali).
+ * ECharts registration split by module need (revision D1):
+ * - registerBaseCharts(): Line/Bar + common components only (initial/executive chunk).
+ * - registerSankeyChart(): dynamic import of SankeyChart — Traffic chunk only.
+ * - registerGeoMapCharts(): dynamic import of Map/Scatter — Security chunk only.
+ * Calls are idempotent (safe to call repeatedly).
  */
 let baseDone = false;
 let sankeyPromise: Promise<void> | null = null;

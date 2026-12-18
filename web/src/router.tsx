@@ -8,7 +8,7 @@ import { LoginPage } from "@/pages/Login";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Role } from "@/lib/api/types";
 
-// Halaman modul dimuat lazy per rute agar chunk awal hanya berisi shell + login + executive.
+// Module pages are lazy-loaded per route so the initial chunk only contains the shell + login + executive.
 const ExecutiveOverviewPage = lazy(() =>
   import("@/pages/executive/ExecutiveOverview").then((m) => ({ default: m.ExecutiveOverviewPage })),
 );
@@ -74,8 +74,8 @@ export function HomeRedirect() {
 }
 
 /**
- * Layout akar: menjembatani 401 dari ApiClient ke router
- * (logout + redirect /login?redirect=<lokasi kini> agar filter tidak hilang).
+ * Root layout: bridges 401 responses from ApiClient to the router
+ * (logout + redirect to /login?redirect=<current location> so filters are preserved).
  */
 function RootLayout() {
   const navigate = useNavigate();
